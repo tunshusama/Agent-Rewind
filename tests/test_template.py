@@ -346,7 +346,7 @@ class TemplateTests(unittest.TestCase):
         # Agent patches LLM-discovered verbatim feedback + project summary into the HTML
         patch_json = json.dumps({
             'feedback': {
-                'totals': {'praise': 1, 'criticism': 1},
+                'labels': {next(x[1:].split()[0] for x in meta['llm_context']['candidates'] if '越改越乱' in x): 'criticism'},
                 'praise': ['救大命了，这版终于对味了！'],
                 'criticism': ['越改越乱了，回到上一版吧。'],
             },
@@ -567,6 +567,32 @@ fs.writeFileSync(path.join(dir, '04_after_bad.jsonl.zst'), zlib.zstdCompressSync
         html_text = out_html.read_text(encoding='utf-8')
         self.assertIn('多帧压缩也能一次读全', html_text)
         self.assertNotIn('SUBAGENT-SHOULD-SKIP', html_text)
+
+    def test_feedback_frequency_and_summary_persistence(self):
+        texts = ['这回真省心，直接搞定'] * 100 + ['太棒了！'] * 2 + ['越改越乱了，回到上一版吧。']
+        self.rows('feedback.jsonl', [dict(agent='Codex', session=str(i % 4), role='user',
+                  timestamp=1736000000+i, text=text) for i, text in enumerate(texts)])
+        out = self.folder / 'feedback.html'
+        meta = self.run_cli('--year', '2025', '--jsonl', 'feedback.jsonl', '--out', str(out))
+        lines = meta['llm_context']['candidates']
+        def group(word):
+            return next(x[1:].split()[0] for x in lines if word in x)
+        def patch(ok=True, **fb):
+            self.run_cli('--patch', str(out), '--patch-json', json.dumps(dict(feedback=fb)), expect_ok=ok)
+            return json.loads(out.read_text(encoding='utf-8').split('<script id="data" type="application/json">')[1].split('</script>')[0]).get('feedback')
+        labels = {group('真省心'): 'praise', group('太棒'): 'praise'}
+        first = patch(labels=labels, praise=['用户认可了结果'], summarized={'praise':[0]})
+        self.assertEqual(first['totals'], dict(praise=102, criticism=0))
+        self.assertEqual(patch(labels=labels), first)
+        second = patch(labels={group('越改'): 'criticism'}, criticism=['用户希望恢复旧版'], summarized={'criticism':[0]})
+        self.assertEqual(second['summarized'], dict(praise=[0], criticism=[0]))
+        self.assertEqual(second['totals'], dict(praise=102, criticism=1))
+        self.assertEqual(patch(praise=['太棒了', '用户认可了结果'])['summarized'], dict(praise=[1], criticism=[0]))
+        patch(False, totals={'praise': 3})
+        patch(False, labels={'99999':'neutral'})
+        self.assertEqual(patch(labels={group('真省心'):'neutral'})['totals']['praise'], 2)
+        self.assertIsNone(patch(labels={group('太棒'):'neutral',group('越改'):'neutral'}))
+        self.assertEqual(patch(labels=labels)['totals']['praise'], 102)
 
     def test_praise_recall_and_balanced_candidates(self):
         # 260 neutral/critical prompts with "你/这个" + only 3 praises -> praises must be detected AND preserved in llm_context

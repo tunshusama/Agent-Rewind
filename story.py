@@ -205,10 +205,12 @@ def render(facts, edit, memories=None, edition=None, copy=None):
             if feedback["snapshot"] != edit["id"]:
                 raise ValueError("年度反馈与统计快照不一致")
             data["feedback"] = feedback
-        if first is not None or books or echoes or "feedback" in data:
+        if first is not None or books or echoes or "feedback" in data or edition.get("feedbackGroups"):
             data["memories"] = [quotes[first]] if first is not None else []
             data["edition"] = dict(first=0 if first is not None else None, notebooks=books,
                                    echoes=echoes[-4:], synopses=[edition["synopses"][first]] if first is not None else [])
+            if edition.get("feedbackGroups"):
+                data["edition"]["feedbackGroups"] = edition["feedbackGroups"]
     payload = json.dumps(data, ensure_ascii=False, separators=(",",":"))
     payload = payload.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     # Only pack the artwork used by this report. Facts and editorial validation stay separate.

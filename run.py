@@ -12,6 +12,8 @@ import time
 if sys.version_info < (3, 9):
     raise SystemExit("Agent Rewind requires Python 3.9+")
 
+from collections import Counter
+from feedback import classify
 from album import Album, PHRASES, session_flags
 from narrative import PATH_RX, URL_RX, sanitize
 from portable import gather, read_portable
@@ -247,22 +249,25 @@ def patch_report(args):
         existing_fb = data.get("feedback") or {}
         existing_totals = existing_fb.get("totals") or {"praise": 0, "criticism": 0}
         existing_samples = existing_fb.get("samples") or {"praise": [], "criticism": []}
-        totals_in = fb.get("totals")
-        if totals_in is None:
-            totals_in = {
-                "praise": max(existing_totals.get("praise", 0), len(fb.get("praise") or existing_samples.get("praise") or [])),
-                "criticism": max(existing_totals.get("criticism", 0), len(fb.get("criticism") or existing_samples.get("criticism") or [])),
-            }
-        if not isinstance(totals_in, dict):
-            raise CannotBuild("redact", "feedback.totals 必须是对象。")
-        totals = {}
-        for kind in ("praise", "criticism"):
-            val = totals_in.get(kind, existing_totals.get(kind, 0))
-            if type(val) is not int or val < 0:
-                raise CannotBuild("redact", f"feedback.totals.{kind} 必须是非负整数。")
-            totals[kind] = val
-        if not 0 < sum(totals.values()) <= data["facts"]["count"]:
-            raise CannotBuild("redact", "feedback 总次数需在 1 与全年有效输入总数之间。")
+        if "totals" in fb:
+            raise CannotBuild("redact", "反馈次数由程序汇总，请用 feedback.labels 提交候选分类。")
+        totals = dict(existing_totals)
+        ledger = (data.get("edition") or {}).get("feedbackGroups", {})
+        labels = fb.get("labels", {})
+        if not isinstance(labels, dict):
+            raise CannotBuild("redact", "feedback.labels 必须是候选编号到分类的对象。")
+        for group, kind in labels.items():
+            if group not in ledger or kind not in ("praise", "criticism", "neutral"):
+                raise CannotBuild("redact", "请使用本报告的候选编号和 praise、criticism 或 neutral。")
+            # Move the group's full weight from its last classification, including rule hits.
+            n, previous = ledger[group]
+            if previous != "neutral":
+                totals[previous] -= n
+            if kind != "neutral":
+                totals[kind] += n
+            ledger[group] = [n, kind]
+        if min(totals.values()) < 0 or sum(totals.values()) > data["facts"]["count"]:
+            raise CannotBuild("redact", "反馈计数与全年有效输入不符。")
         samples = {}
         for kind, label in (("praise", "夸奖原声"), ("criticism", "吐槽原声")):
             if kind in fb:
@@ -279,19 +284,22 @@ def patch_report(args):
             totals=totals,
             samples=samples,
         )
-        if "summarized" in fb:
-            if not isinstance(fb["summarized"], dict):
-                raise CannotBuild("redact", "feedback.summarized 必须是对象。")
-            sum_map = {}
-            for kind in ("praise", "criticism"):
-                idxs = fb["summarized"].get(kind, [])
-                if not isinstance(idxs, list) or any(type(i) is not int or not 0 <= i < len(samples[kind]) for i in idxs):
-                    raise CannotBuild("redact", f"feedback.summarized.{kind} 索引无效。")
-                if idxs:
-                    sum_map[kind] = sorted(set(idxs))
-            if sum_map:
-                new_fb["summarized"] = sum_map
-        data["feedback"] = new_fb
+        supplied = fb.get("summarized", {})
+        if not isinstance(supplied, dict) or set(supplied) - set(totals):
+            raise CannotBuild("redact", "feedback.summarized 必须按反馈类别提供。")
+        for kind, lines in samples.items():
+            prior = (existing_fb.get("summarized") or {}).get(kind, [])
+            marked = {existing_samples[kind][i] for i in prior}
+            inherited = [i for i, line in enumerate(lines) if line in marked]
+            idxs = supplied.get(kind, inherited)
+            if not isinstance(idxs, list) or any(type(i) is not int or not 0 <= i < len(lines) for i in idxs):
+                raise CannotBuild("redact", f"feedback.summarized.{kind} 索引无效。")
+            if idxs:
+                new_fb.setdefault("summarized", {})[kind] = sorted(set(idxs))
+        if sum(totals.values()):
+            data["feedback"] = new_fb
+        else:
+            data.pop("feedback", None)
         data.setdefault("memories", [])
         data.setdefault("edition", dict(first=None, notebooks=[], echoes=[], synopses=[]))
 
@@ -362,13 +370,13 @@ def validate_inputs(args):
 
 
 def build_candidates(records, workspace, all_names, limit=240):
-    seen = set()
+    frequencies = Counter()
     praise_pool = []
     crit_pool = []
     general = []
     short_lines = []
     ws_stats = {}
-    for moment, key, room, raw in records:
+    for index, (moment, key, room, raw) in enumerate(records):
         folder = workspace.get((key, room))
         if folder:
             base = Path(folder).name or folder
@@ -386,21 +394,22 @@ def build_candidates(records, workspace, all_names, limit=240):
             continue
         if text.strip("。!.！?？ ").lower() in PHRASE_SET:
             continue
-        sig = re.sub(r"\W", "", text.casefold())
-        if not sig or sig in seen:
+        if not re.search(r"\w", text):
             continue
-        seen.add(sig)
+        frequencies[raw] += 1
+        if frequencies[raw] > 1:
+            continue
         if 4 <= len(text) <= 22:
             short_lines.append(text)
         line = f"{moment.strftime('%Y-%m-%d')} {all_names.get(key, key)}: {text}"
         is_p = bool(PRAISE_CUE.search(text))
         is_c = bool(CRIT_CUE.search(text))
         if is_p and not is_c:
-            praise_pool.append(line)
+            praise_pool.append((index, line, raw))
         elif is_c:
-            crit_pool.append(line)
+            crit_pool.append((index, line, raw))
         else:
-            general.append(line)
+            general.append((index, line, raw))
 
     def pick_evenly(items, count):
         if count <= 0 or not items:
@@ -417,13 +426,20 @@ def build_candidates(records, workspace, all_names, limit=240):
     chosen = p_take + c_take
     if len(chosen) < limit and general:
         chosen.extend(pick_evenly(general, limit - len(chosen)))
+    groups = {}
+    candidates = []
+    for i, line, raw in chosen:
+        hit = classify(raw)
+        kind = hit[0] if hit else "neutral"
+        groups[str(i)] = [frequencies[raw], kind]
+        candidates.append(f"[{i} ×{frequencies[raw]} {kind}] {line}")
     workspaces = [
         dict(folder=name, days=len(info["days"]), inputs=info["inputs"], samples=info["samples"])
         for name, info in sorted(ws_stats.items(), key=lambda kv: (-len(kv[1]["days"]), -kv[1]["inputs"], kv[0]))[:10]
     ]
     return dict(attitude_matches=len(praise_pool) + len(crit_pool),
                 praise_matches=len(praise_pool), criticism_matches=len(crit_pool),
-                returned=len(chosen), candidates=chosen,
+                returned=len(chosen), candidates=candidates, feedbackGroups=groups,
                 workspaces=workspaces, short_lines=pick_evenly(short_lines, 40))
 
 
@@ -505,6 +521,12 @@ def run(args):
     if bool(facts.get("demo")) != args.demo:
         raise CannotBuild("mode", "报告类型不符，已停止生成。")
     story = compile_overlay(facts)
+    built = None
+    if bundle is not None:
+        samples = (edition.get("feedback") or {}).get("samples", {})
+        if any(len(samples.get(k, [])) < 3 for k in ("praise", "criticism")):
+            built = build_candidates(*bundle, limit=150)
+            edition["feedbackGroups"] = built["feedbackGroups"]
     page = dump(out, render(facts, story, quotes, edition))
     try:
         report = check(page)
@@ -545,8 +567,8 @@ def run(args):
                         follow_ups=follow_ups,
                     )
                 if any(k in needs for k in ("feedback", "notebooks", "echoes")):
-                    lim = 150 if "feedback" in needs else 60
-                    built = build_candidates(records, workspace, all_names, limit=lim)
+                    if built is None:
+                        built = build_candidates(*bundle, limit=60)
                     if "feedback" in needs or "notebooks" in needs:
                         ctx["candidates"] = built["candidates"]
                     if "notebooks" in needs:

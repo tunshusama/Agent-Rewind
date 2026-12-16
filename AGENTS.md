@@ -44,7 +44,7 @@
 1. **直接读取同一次 `run.py` 返回的 `llm_context`**（已随单次扫描一并给出首会话上下文 `first_session`、精简短消息 `candidates`、活跃项目目录 `workspaces`（仅末级目录名）和短句 `short_lines`，**无需重复全量扫描**；仅在确实想扩采样时才另跑 `python3 -B run.py --candidates --limit 400`）。
 2. 按实际缺口做语义补全（**全部基于真实候选，绝不编造**，确实没有就不硬凑）：
    - **年度第一条输入（`needs_llm.first`）**：若首条原文是纯链接（如 Figma / 文档链接）、本地路径、大段代码/报错或被硬截断，结合 `llm_context.first_session`（`first_raw` 与同会话紧接着的 `follow_ups`）把它改写成一句自然准确的开场摘要（1–80 字，不保留残缺 URL 或绝对路径），通过 `first` 字段写回（保留原日期与来源，页内自动标为「摘要」）。
-   - **夸奖与吐槽（`needs_llm.feedback`）**：筛选真正针对 AI 表现的夸奖与吐槽（排除自嘲、引用他人台词、中性指令），分别统计真实命中的次数（不少于正则已有条数、不超过全年输入总数），各挑最多 3 条自然真实的原话短句（每条 1–28 字；若某条本身含严重隐私，改写成无敏摘要并在 `summarized` 标出下标）。
+   - **夸奖与吐槽（`needs_llm.feedback`）**：筛选真正针对 AI 表现的夸奖与吐槽（排除自嘲、引用他人台词、中性指令）。只用本次报告的 `llm_context.candidates` 编号。每行开头为「编号 ×全年出现次数 当前分类」。仅对需要纠正的候选提交 `feedback.labels`，分类为 `praise`、`criticism` 或 `neutral`。程序按相同原文的实际频次更新计数，未选中的输入沿用规则结果。不要填写 `totals`，不要用另跑的 `--candidates` 编号。 同步更新受影响类别的原声，各挑最多 3 条自然真实的原话短句（每条 1–28 字；若某条本身含严重隐私，改写成无敏摘要并在 `summarized` 标出下标）。
    - **年度项目（`needs_llm.notebooks`）**：结合 `workspaces`（真实项目目录与代表输入）和 `candidates`，归纳最多 3 个具体的年度重点项目（比正则模板更贴合用户实际做的事），每项含 `tab`（1–8 字按钮标签）、`title`（1–14 字项目名）、`summary`（1–38 字一句话总结，忠实于记录，不把计划写成已发布成果）和 `glyph`（`cut` 影音创作 / `talk` 语言音频 / `check` 开发产品与其他）。
    - **水面短句（`needs_llm.echoes`）**：从 `short_lines` 或 `candidates` 中挑选最多 4 条最能代表用户这一年提问或思考方式的短句（每条 2–24 字，不限问号，不能与口头禅答案相同）。
 
@@ -61,7 +61,7 @@
 若 3.1 有补全或 3.2 有敏感条目需要改摘要，合并成一次 `--patch` 写回（否则跳过直接交付）：
 
 ```sh
-python3 -B run.py --patch "<返回的HTML路径>" --patch-json '{"feedback":{"totals":{"praise":5,"criticism":4},"praise":["真实夸奖原话1","真实夸奖原话2","真实夸奖原话3"],"criticism":["真实吐槽原话1","真实吐槽原话2","真实吐槽原话3"]},"notebooks":[{"tab":"年报工具","title":"Agent 年度报告","summary":"把本地多工具聊天记录做成离线互动年报与开源 Skill。","glyph":"check"}],"echoes":["水面短句1","水面短句2","水面短句3","水面短句4"]}'
+python3 -B run.py --patch "<返回的HTML路径>" --patch-json '{"feedback":{"labels":{"2":"praise","7":"criticism"},"praise":["真实夸奖原话"],"criticism":["真实吐槽原话"]},"notebooks":[{"tab":"年报工具","title":"Agent 年度报告","summary":"把本地多工具聊天记录做成离线互动年报与开源 Skill。","glyph":"check"}],"echoes":["水面短句1","水面短句2","水面短句3","水面短句4"]}'
 ```
 
 - `feedback.praise` / `feedback.criticism` 默认按真实原声加引号展示；如其中某下标已改写成摘要，加 `"summarized":{"criticism":[0]}`。

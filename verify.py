@@ -53,6 +53,19 @@ def check(path,bundle=None):
             if not all(isinstance(book[field],str) and book[field] for field in ('tab','title','summary','glyph')):
                 raise ValueError('项目摘要不完整')
     feedback=data.get('feedback')
+    groups=ed.get('feedbackGroups',{})
+    classified=dict(praise=0,criticism=0,neutral=0)
+    if not isinstance(groups,dict):
+        raise ValueError('反馈候选格式不符')
+    for key,row in groups.items():
+        if (not key.isdigit() or not isinstance(row,list) or len(row)!=2
+                or type(row[0]) is not int or row[0]<1 or row[1] not in tuple(classified)):
+            raise ValueError('反馈候选格式不符')
+        classified[row[1]]+=row[0]
+    totals=(feedback or {}).get('totals',{})
+    if (sum(classified.values())>f['count'] or any(classified[k]>totals.get(k,0) for k in ('praise','criticism'))
+            or classified['neutral']+sum(totals.values())>f['count']):
+        raise ValueError('反馈候选频次与总数不符')
     if feedback:
         if feedback['snapshot']!=s['id'] or feedback['count']!=f['count'] or not 0<sum(feedback['totals'].values())<=f['count']:
             raise ValueError('反馈快照不符')
