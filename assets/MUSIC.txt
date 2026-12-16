@@ -1,0 +1,12 @@
+回车之后 / Return Light
+Agent Rewind · 88 BPM · 2026
+为本年报编写的钢琴与电子乐。钢琴音源为 Alexander Holm 录制的 Salamander Grand Piano V3，按音高和力度取样，经过调音、剪辑、混响与混音。合成器、低音与鼓组由程序生成。
+https://github.com/sfzinstruments/SalamanderGrandPiano
+https://archive.org/details/SalamanderGrandPianoV3
+CC BY 3.0 · https://creativecommons.org/licenses/by/3.0/
+
+Newer Wave
+Kevin MacLeod · 110 BPM · 2020
+https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2000024
+CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/
+以原曲作为可选配乐，播放时调整音量。

@@ -1,0 +1,97 @@
+#textForm label{display:block;text-align:left;font-size:13px;margin:15px 0;line-height:1.6;color:#e3d2b9}
+#textForm input{display:block;width:100%;font:550 15px var(--face);padding:12px 11px;border-radius:8px;border:1px solid #fceabe33;color:#fff3de;background:#100e116b}
+#textForm .checks,dialog .tiny{font-size:13px;font-weight:550;line-height:1.68;color:#ebd8bf;margin:1.2em 0}
+.paperBtn{font:700 15px var(--face);padding:.78em 1.12em;border-radius:28px;background:#ffcb6b;color:#241e1b}
+#textForm .copyPage{margin-left:6px;color:#fff0d7;background:#ffffff1a}
+.saveWords{display:block;margin-top:1.3em;font:600 14px var(--face);text-decoration:underline;text-underline-offset:5px}
+.end .farewell{position:absolute;bottom:8.45vh;max-width:72%;font:650 clamp(14px,1.16vw,22px) var(--face);letter-spacing:.01em;opacity:.9;animation:farewell .92s 2.27s var(--ease) backwards}
+@keyframes farewell{from{transform:translateY(12px);opacity:0}}
+.end .ui-press .plant.small.right{bottom:35%;width:calc(14.6 * var(--u))}
+.frame.end .options{margin-top:5.4vh}
+.frame.end .collect,.frame.end .options{top:-1.9vh;position:relative}
+.frame.end .edit-link{font-size:clamp(13px,1vw,22px);margin-left:-.7vw}
+@media(max-aspect-ratio:1/1){
+ .end .farewell{bottom:8.3%;font-size:clamp(12px,3.22vw,19px);max-width:90%}
+ .frame.end .collect,.frame.end .options{top:-2vh}
+ .frame.end .collect{height:51vh}
+ .frame.end .options{margin-top:3.2vh}
+ .frame.end .edit-link{display:none}
+ .frame.end .ui-press .plant.small.right{bottom:1%;width:20vw}
+}
+
+.guess,.cast-copy,.subject,.farewell,.human,.yourwords,.leaf,.message,.still-copy,.entry-text{overflow-wrap:anywhere}
+.guess{max-width:88vw;text-wrap:balance}
+@media(max-aspect-ratio:1/1){
+ .frame .begin h1{font-size:min(7.55vw,5.75vh,87vw / var(--letters))}
+ .guess p{font-size:min(5.5vw,3.6vh)}
+}
+
+/* Fit user-supplied labels independent of the host's CJK fallback font. */
+.waypoints .waypoint b{font-size:calc(min(2.05 * var(--u),22vw / var(--label)))}
+.many .waypoints .waypoint b{font-size:calc(min(1.28vw,18vw / var(--label)))}
+.disk-title{font-size:calc(min(3.35 * var(--u),31.4 * var(--u) / var(--len)))}
+.chips span{max-width:100%;overflow-wrap:anywhere;white-space:normal}
+@media(max-aspect-ratio:1/1){
+ .waypoints .waypoint b{font-size:min(4.12vw,45vw / var(--label))}
+ .many .waypoints .waypoint b{font-size:min(3.3vw,41vw / var(--label))}
+ .frame .disk-title{font-size:min(5.7vw,53vw / var(--len),31vh / var(--len))}
+ .frame.end .farewell{bottom:9%;max-width:66%;text-wrap:balance}
+ .end .ui-press .c1{translate:9vw 7vw}
+}
+#textForm .strip-raw{display:flex;align-items:center;font-size:14px;gap:.72em;color:#fff1d2}
+#textForm .strip-raw input{margin:0;flex:0 0 16px;width:16px;height:16px;accent-color:#fd8c53}
+#textForm details{font-size:14px;margin:12px 0;color:#faeacb}
+#textForm summary{padding:.64em 0;border-bottom:1px solid #faebce2c}
+#textForm .saveWords{color:#ffcc92}
+/* Large rosters keep all paths. The four largest get labels on the main canvas. */
+.all-rails{pointer-events:auto;font-size:clamp(13px,1.04vw,20px)}
+.lineup .cross{gap:1.17vh}
+.line-row{display:grid;grid-template-columns:1fr auto;gap:.7em;text-align:left;align-items:center;width:100%;padding:.8em .35em;overflow-wrap:anywhere}
+.line-row b{font:600 14px var(--mono)}
+.line-row i{height:4px;grid-column:span 2;min-width:2px}
+.line-row[aria-pressed=true],.line-row:hover{background:#fff1}
+.disk .spine{font-size:calc(min(1.43 * var(--u),30 * var(--u) / var(--len)));white-space:nowrap}
+.frame .collect .ui-quote:not(:empty){position:relative;inset:auto;margin-top:.97vh}
+@media(max-aspect-ratio:1/1){
+ .disk .spine{font-size:min(2.66vw,55vw / var(--len),29vh / var(--len))}
+ .collect.imprinted .pin,.collect.lots-of-type .pin{height:min(17vh,36.5vw)}
+ .collect.imprinted.lots-of-type .pin{height:min(14.3vh,33vw)}
+ .collect.lots-of-type .chips{margin-top:.75vh;gap:.35vh}
+ .collect.lots-of-type .chips span{font-size:min(2.56vw,1.38vh)}
+ .frame .collect .ui-quote:not(:empty){margin-top:.5vh}
+ .lineup .cross{gap:.96vh}
+}
+@media(max-aspect-ratio:1/1) and (min-aspect-ratio:3/5){
+ .disk .spine{font-size:min(1.54vw,29vh / var(--len))}
+}
+.disk .spine{line-height:1.26;right:1.65%;padding-inline-end:.18em}
+.collect .previewKey{margin-left:auto;font:700 .91em var(--face);border-bottom:1px solid;padding-bottom:.18em}
+.collect .previewKey:hover{color:#be3c1c}
+.collect .serial .previewKey+span{margin-left:.75em}
+.printView{width:100%;margin:16px 0 24px;display:grid;place-items:center}
+.printView canvas{display:block;max-height:52vh;max-width:100%;width:auto;height:auto;border-radius:7px}
+.printControls{display:grid;gap:20px;justify-items:center;font-size:15px}
+.printControls .switch button[aria-pressed=true]{background:#ffebce;color:#1d1919}
+.printControls label{display:flex;gap:.58em;align-items:center}
+.printControls input{accent-color:#cf391a;width:16px;height:16px}
+@media(min-aspect-ratio:101/100){
+ .collect.lots-of-type .chips{margin-top:1.24vh;gap:.31vw}
+ .collect.lots-of-type .identity h1{margin:.66vh 0 1.2vh}
+}
+@media(max-aspect-ratio:1/1){
+ .printView canvas{max-height:33vh}
+ .printControls{gap:11px;font-size:14px}
+ .collect .serial .previewKey+span{margin-left:.33em}
+ .serial{letter-spacing:.015em}
+}
+
+@media(max-aspect-ratio:1/1){
+ .frame.end .collect{padding-bottom:3.05vh}
+ .frame.end .collect:not(.imprinted):not(.lots-of-type) .pin{height:min(19.2vh,42.6vw)}
+}
+@media(max-aspect-ratio:1/1){
+ .paths .waypoint{color:#050405}
+ .paths .waypoint.r0{background:#ff6244}
+ .frame.topics[data-dark] .scale{isolation:isolate}
+ .frame.topics[data-dark] .scale:before{content:"";position:absolute;inset:-.5em 0;z-index:-1;background:#0d102acf}
+}

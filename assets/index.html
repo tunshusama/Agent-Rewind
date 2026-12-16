@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN" data-engine="rewind-v1" data-edition="celebration">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; img-src data: blob:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>@@TITLE@@</title>
+<style>@@STYLE@@</style>
+</head>
+<body>
+@@ART@@
+<div id="stage" class="frame" data-dark>
+  <div id="press" class="ui-press" aria-hidden="true"></div>
+  <header>
+    <div id="chapter" class="ui-chapter"></div>
+    <button id="cinema" aria-label="连续播放" title="连续播放 · A" aria-pressed="false"><svg viewBox="0 0 24 24"><path class="play-icon" d="M5 3L21 12L5 21Z"/><path class="pause-icon" d="M5 4H10V20H5ZM14 4H19V20H14Z"/></svg><span>连播</span></button>
+    <button id="mode" aria-label="切换印刷色" aria-pressed="true" title="切换印刷色与暗场">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17Z" fill="currentColor"/></svg>
+    </button>
+    <button id="expand" aria-label="全屏" aria-pressed="false" aria-keyshortcuts="F" title="全屏 · F" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="enlarge" d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/><path class="shrink" d="M3 9H9V3M15 3V9H21M21 15H15V21M9 21V15H3"/></svg>
+    </button>
+    <div class="audio-control">
+      <button id="sound" class="ui-sound" aria-label="播放声音" aria-pressed="false" aria-keyshortcuts="M" aria-describedby="trackName">
+        <svg viewBox="0 0 24 24"><path d="M3 9v6m4-10v14M12 2v20M17 5v14m4-10v6"/><path class="slash" d="M2 22 22 2"/></svg>
+      </button>
+      <div class="audio-pop">
+        <div id="trackName" class="music-choices" role="group" aria-label="配乐">
+          <button type="button" aria-pressed="true">回车之后</button>
+          <button type="button" aria-pressed="false">Newer Wave</button>
+        </div>
+        <label><input id="gain" aria-label="配乐音量" type="range" min="0" max="100" step="1"><output for="gain"></output></label>
+      </div>
+    </div>
+  </header>
+  <main id="film" aria-live="polite" tabindex="-1"></main>
+  <footer>
+    <button id="contents" aria-label="章节目录" title="章节目录 · C" aria-haspopup="dialog" aria-controls="directory" aria-keyshortcuts="C">
+      <svg viewBox="0 0 22 22" aria-hidden="true"><rect x="2.5" y="3" width="6.5" height="6.5" rx="1"/><rect x="13" y="3" width="6.5" height="6.5" rx="1"/><rect x="2.5" y="13" width="6.5" height="6.5" rx="1"/><rect x="13" y="13" width="6.5" height="6.5" rx="1"/></svg><span>目录</span>
+    </button>
+    <nav aria-label="章节"></nav>
+    <button id="info" title="统计与授权">关于</button>
+    <button id="prev" aria-label="上一幕"><svg viewBox="0 0 24 24"><path d="m4 16 8-8 8 8"/></svg></button>
+    <button id="next" class="ui-next" aria-label="下一幕"><svg viewBox="0 0 24 24"><path d="m4 8 8 8 8-8"/></svg></button>
+  </footer>
+  <aside id="scenePeek" class="reel" hidden aria-hidden="true"></aside>
+</div>
+<dialog id="directory" aria-labelledby="directoryTitle">
+  <div class="reel-head">
+    <h2 id="directoryTitle">章节目录</h2>
+    <button id="quotes" aria-pressed="false" aria-keyshortcuts="P" hidden></button>
+    <button id="exitDirectory" aria-label="关闭目录" title="关闭 · Esc">×</button>
+  </div>
+  <div id="reels"></div>
+</dialog>
+<dialog id="drawer" aria-labelledby="heading"><button id="close" aria-label="关闭">×</button><div id="more"></div></dialog>
+<audio id="score" loop preload="metadata" data-volume="0.45" data-tempo="88" data-trim="1" data-name="回车之后 · Agent Rewind" src="data:audio/mpeg;base64,@@SCORE@@"></audio>
+<audio id="secondScore" loop preload="none" data-trim="0.59" data-name="Newer Wave · Kevin MacLeod" src="data:audio/mpeg;base64,@@ALTERNATE@@"></audio>
+<template id="marklicense">@@MARKLICENSE@@</template>
+<template id="credit">@@CREDIT@@</template>
+<template id="license">@@OFL@@</template>
+<noscript>请用支持 JavaScript 的浏览器查看。</noscript>
+<script id="data" type="application/json">@@DATA@@</script>
+<script>@@JS@@</script>
+</body></html>

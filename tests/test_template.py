@@ -1,0 +1,257 @@
+"""Offline smoke tests. Use a temporary home and the included fictional records only."""
+import base64
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class TemplateTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix='rewind tests ')
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.env = dict(os.environ, HOME=tmp.name, USERPROFILE=tmp.name,
+                        APPDATA=str(self.folder / 'AppData'), PYTHONUTF8='1',
+                        PYTHONPATH='', PYTHONNOUSERSITE='1')
+
+    def command(self, script, *args):
+        result = subprocess.run([sys.executable, '-B', ROOT / script, *args],
+                                cwd=self.folder, capture_output=True, env=self.env)
+        self.assertEqual(result.returncode, 0, result.stderr.decode('utf-8', 'replace'))
+        return result.stdout
+
+    def report(self, name, *args):
+        self.command('rewind.py', *args, '--out', name)
+        verified = json.loads(self.command('verify.py', name))
+        self.assertTrue(verified['ok'])
+        page = (self.folder / name).read_text(encoding='utf-8')
+        data = json.loads(page.split('<script id="data" type="application/json">')[1].split('</script>')[0])
+        return page, data
+
+    def test_demo_and_statistics(self):
+        _, full = self.report('demo.html', 'demo', '--year', '2026', '--memories')
+        page, stats = self.report('stats.html', 'demo', '--year', '2026')
+        self.assertTrue(full['facts']['demo'])
+        self.assertEqual(stats['facts'], full['facts'])
+        self.assertNotIn('memories', stats)
+        for row in full['memories']:
+            self.assertNotIn(row['excerpt'], page)
+        songs = page.split('data:audio/mpeg;base64,')[1:]
+        self.assertEqual(len(songs), 2)
+        for item, name in zip(songs, ['return-light.mp3', 'newer-wave.mp3']):
+            audio = base64.b64decode(item.split('"')[0], validate=True)
+            self.assertEqual(audio, (ROOT / 'assets' / name).read_bytes())
+
+    def test_portable_counts(self):
+        _, data = self.report('portable.html', 'build', '--year', '2025',
+                              '--jsonl', ROOT / 'references' / 'example.jsonl')
+        facts = data['facts']
+        self.assertEqual(facts['count'], 7)
+        self.assertEqual(facts['count'], sum(facts['hours']))
+        self.assertEqual(facts['count'], sum(facts['calendar']))
+        self.assertEqual(facts['tokens']['total'], 410)
+        self.assertEqual(facts['tokens']['cached'], 120)
+
+    def test_whole_show(self):
+        _, demo = self.report("full.html","demo","--memories","--profile","band","--year","2026")
+        self.assertEqual(len(demo["story"]["tracks"]),13)
+        self.assertEqual(len(demo["edition"]["notebooks"]),3)
+        self.assertEqual(len(demo["edition"]["echoes"]),4)
+        self.assertEqual(demo["feedback"]["totals"],{"praise":3,"criticism":3})
+        self.assertEqual(len(demo["memories"]),1)
+        self.assertEqual(len(demo["facts"]["agents"]),5)
+        for k in ("phrase","agentstar","modelstar","tides","duet"):
+            self.assertIn(k,demo["story"]["tracks"])
+        _, solo = self.report("solo.html","demo","--memories","--profile","solo")
+        self.assertEqual(len(solo["facts"]["agents"]),1)
+        self.assertNotIn("duet",solo["story"]["tracks"])
+        self.assertIn("peak",solo["story"]["tracks"])
+
+    def test_feedback_and_redaction(self):
+        prompts=["邮箱 do-not-output@example.invalid","你把这段话改得特别好。",
+                 "替我翻译“你改得很差”。","你写得很差！","Great job!",
+                 "一般般","Nice work!","再来","再来","再来"]
+        items=[dict(id=str(n),agent="Alto",session="set",timestamp="2024-02-29T12:%02d:00+00:00"%n,
+                    text=txt,role="user") for n,txt in enumerate(prompts)]
+        items.extend([items[2],items[3],dict(items[3],id="system",role="assistant"),
+                      dict(items[3],id="job",automated=True)])
+        self.rows("clean.jsonl",items)
+        args=["build","--jsonl","clean.jsonl","--year","2024"]
+        html,data=self.report("private.html",*args,"--memories")
+        self.assertNotIn("do-not-output@",html)
+        self.assertIsNone(data["edition"]["first"])
+        self.assertEqual(data["feedback"]["totals"],dict(praise=3,criticism=1))
+        self.assertEqual(data["facts"]["count"],len(prompts))
+        self.assertEqual(len(data["facts"]["calendar"]),366)
+        self.assertEqual(data["story"]["refs"]["phrase"],"再来")
+        self.assertNotIn("modelstar",data["story"]["tracks"])
+        self.assertNotIn("tokens",data["story"]["tracks"])
+        for samples in data["feedback"]["samples"].values():
+            self.assertTrue(all(any(q in s for s in prompts) for q in samples))
+        stats_page,stats=self.report("stats.html",*args)
+        self.assertEqual(stats["facts"],data["facts"])
+        for key in ("memories","edition","feedback"):self.assertNotIn(key,stats)
+        self.assertNotIn(prompts[1],stats_page)
+
+    def rows(self,name,items):
+        path=self.folder/name
+        path.parent.mkdir(parents=True,exist_ok=True)
+        path.write_text("\n".join(json.dumps(row,ensure_ascii=False) for row in items),encoding="utf-8")
+
+    def test_real_adapters_on_synthetic_home(self):
+        ts="2025-03-08T12:09:10+00:00"
+        def item(kind,**payload):return dict(type=kind,timestamp=ts,payload=payload)
+        self.rows(".codex/sessions/2025/03/08/session.jsonl",[
+            item("session_meta",id="s1",source="cli"),
+            item("turn_context",turn_id="one",model="quill-v1"),
+            item("event_msg",type="user_message",message="帮我整理这一页的图表。"),
+            item("token_usage_record",turn_id="one",model="quill-v1",response_id="r",
+                 usage=dict(input_tokens=56,cached_input_tokens=20,output_tokens=11))])
+        self.rows(".codex/archived_sessions/automation.jsonl",[
+            item("session_meta",id="auto",source="automation"),
+            item("event_msg",type="user_message",message="EXCLUDE-ROBOT")])
+        self.rows(".claude/projects/demo/session.jsonl",[
+            dict(sessionId="s2",type="user",timestamp=ts,uuid="u",message=dict(role="user",content="帮我把笔记整理成大纲。")),
+            dict(sessionId="s2",type="assistant",timestamp=ts,message=dict(id="reply",role="assistant",
+                 model="quill-v2",usage=dict(input_tokens=49,output_tokens=9,cache_read_input_tokens=6)))])
+        html,data=self.report("native.html","build","--sources","codex,claude","--memories","--year","2025")
+        self.assertNotIn("EXCLUDE-ROBOT",html)
+        self.assertEqual(set(data["facts"]["agents"]),{"codex","claude"})
+        self.assertEqual(data["facts"]["count"],2)
+        self.assertEqual(data["facts"]["tokens"]["total"],131)
+        self.assertEqual(data["facts"]["tokens"]["cached"],26)
+        self.assertEqual(len(data["facts"]["models"]),2)
+        self.command("rewind.py","scan","--year","2025","--sources","codex,claude","--out","snapshot.json")
+        _,again=self.report("again.html","render","--facts","snapshot.json","--memories")
+        self.assertEqual(data["facts"],again["facts"])
+        self.assertEqual(data["memories"],again["memories"])
+        _,isolated=self.report("explicit.html","build","--year","2025","--jsonl",ROOT/"references"/"example.jsonl")
+        self.assertEqual(isolated["facts"]["count"],7)
+        self.assertNotIn("claude",isolated["facts"]["agents"])
+
+    def test_user_export(self):
+        now=1750971600
+        mapping={"human":dict(children=["a"],message=dict(id="msg",author=dict(role="user"),create_time=now,
+                            content=dict(parts=["我准备去拍星空，需要带什么？"]))),
+                 "a":dict(children=[],message=dict(author=dict(role="assistant"),create_time=now+3,metadata=dict(model_slug="iris-3")))}
+        (self.folder/"conversations.json").write_text(json.dumps([dict(id="c",mapping=mapping)]),encoding="utf-8")
+        _,data=self.report("export.html","build","--year","2025","--chatgpt","conversations.json","--memories")
+        self.assertEqual(list(data["facts"]["agents"]),["chatgpt"])
+        self.assertEqual(data["facts"]["count"],1)
+        self.assertEqual(data["facts"]["models"][0]["name"],"iris-3")
+
+    def test_share_excludes_personal_files(self):
+        (self.folder / 'annual.html').write_text('EXCLUDED-TEST-ONLY', encoding='utf-8')
+        self.command('share.py', '--out', 'kit.zip')
+        names = set(json.loads((ROOT / 'manifest.json').read_text(encoding='utf-8')))
+        names.update(('manifest.json', 'wording.json'))
+        with zipfile.ZipFile(self.folder / 'kit.zip') as archive:
+            self.assertEqual(set(archive.namelist()), {'agent-rewind/' + name for name in names})
+            self.assertIsNone(archive.testzip())
+
+    def run_cli(self, *args, expect_ok=True):
+        result = subprocess.run([sys.executable, '-B', ROOT / 'run.py', *args],
+                                cwd=self.folder, capture_output=True, env=self.env)
+        payload = json.loads(result.stdout.decode('utf-8'))
+        if expect_ok:
+            self.assertEqual(result.returncode, 0, result.stdout.decode('utf-8', 'replace'))
+            self.assertTrue(payload['ok'])
+            self.assertTrue(payload['verified'])
+        else:
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse(payload['ok'])
+        return payload
+
+    def test_run_demo_and_output_guards(self):
+        res = self.run_cli('--demo', '--year', '2026')
+        self.assertEqual(res['mode'], 'demo')
+        self.assertEqual(res['chapters'], 17)
+        self.assertEqual(res['sources'], 5)
+        out = Path(res['path'])
+        self.assertTrue(out.is_file())
+        self.assertTrue(out.resolve().is_relative_to((self.folder / 'Agent Rewind').resolve()))
+        verified = json.loads(self.command('verify.py', str(out)))
+        self.assertTrue(verified['ok'] and verified['demo'])
+        # Refuse existing path and in-repo path
+        dup = self.run_cli('--demo', '--year', '2026', '--out', str(out), expect_ok=False)
+        self.assertEqual(dup['error'], 'output')
+        inside = self.run_cli('--demo', '--year', '2026', '--out', str(ROOT / 'bad.html'), expect_ok=False)
+        self.assertEqual(inside['error'], 'output')
+        ex = self.run_cli('--year', '2025', '--jsonl', str(ROOT / 'references' / 'example.jsonl'), expect_ok=False)
+        self.assertEqual(ex['error'], 'example')
+
+    def test_run_modes_and_isolation(self):
+        # Empty home must return no_data and never fabricate demo output
+        empty = self.run_cli('--year', '2025', expect_ok=False)
+        self.assertEqual(empty['error'], 'no_data')
+        self.assertFalse((self.folder / 'Agent Rewind').exists())
+
+        ts1 = '2025-03-08T12:09:10+00:00'
+        ts2 = '2025-03-09T12:10:10+00:00'
+        def item(kind, ts, **payload): return dict(type=kind, timestamp=ts, payload=payload)
+        self.rows('.codex/sessions/2025/03/08/session.jsonl', [
+            item('session_meta', ts1, id='s1', source='cli', cwd='/tmp/demo/map-project'),
+            item('turn_context', ts1, turn_id='t1', model='quill-v1'),
+            item('event_msg', ts1, type='user_message', message='这个界面做得特别好，一眼就能看懂！'),
+            item('token_usage_record', ts1, turn_id='t1', model='quill-v1', response_id='r1',
+                 usage=dict(input_tokens=56, cached_input_tokens=20, output_tokens=11)),
+            item('event_msg', ts2, type='user_message', message='这里的排版太丑了，请重新改一下。'),
+        ])
+        self.rows('.claude/projects/demo/session.jsonl', [
+            dict(sessionId='s2', type='user', timestamp=ts1, uuid='u1',
+                 message=dict(role='user', content='帮我整理一份年度项目方案。')),
+            dict(sessionId='s2', type='assistant', timestamp=ts1,
+                 message=dict(id='reply', role='assistant', model='quill-v2',
+                              usage=dict(input_tokens=49, output_tokens=9, cache_read_input_tokens=6))),
+        ])
+
+        # Default summary mode: includes feedback counts, strips raw prompt quotes
+        summary = self.run_cli('--year', '2025', '--out', str(self.folder / 'summary.html'))
+        self.assertEqual(summary['mode'], 'summary')
+        self.assertEqual(set(summary['agents']), {'Codex', 'Claude Code'})
+        summary_html = (self.folder / 'summary.html').read_text(encoding='utf-8')
+        summary_data = json.loads(summary_html.split('<script id="data" type="application/json">')[1].split('</script>')[0])
+        self.assertEqual(summary_data['feedback']['totals'], {'praise': 1, 'criticism': 1})
+        self.assertEqual(summary_data['feedback']['samples'], {'praise': [], 'criticism': []})
+        self.assertEqual(summary_data['memories'], [])
+        self.assertNotIn('一眼就能看懂', summary_html)
+        self.assertNotIn('排版太丑了', summary_html)
+
+        # Memories mode: preserves excerpts
+        mem = self.run_cli('--year', '2025', '--memories', '--out', str(self.folder / 'mem.html'))
+        self.assertEqual(mem['mode'], 'memories')
+        mem_html = (self.folder / 'mem.html').read_text(encoding='utf-8')
+        self.assertIn('一眼就能看懂', mem_html)
+
+        # Stats mode: no edition, memories, or feedback
+        stats = self.run_cli('--year', '2025', '--stats', '--out', str(self.folder / 'stats.html'))
+        self.assertEqual(stats['mode'], 'stats')
+        stats_html = (self.folder / 'stats.html').read_text(encoding='utf-8')
+        stats_data = json.loads(stats_html.split('<script id="data" type="application/json">')[1].split('</script>')[0])
+        for key in ('memories', 'edition', 'feedback'):
+            self.assertNotIn(key, stats_data)
+
+        # Scoped --sources codex must not read claude
+        scoped = self.run_cli('--year', '2025', '--sources', 'codex', '--out', str(self.folder / 'codex.html'))
+        self.assertEqual(scoped['sources'], 1)
+        self.assertEqual(scoped['agents'], ['Codex'])
+
+        # Custom JSONL reports display name, not internal local1 key
+        self.rows('custom.jsonl', [
+            dict(id='1', agent='Alto', session='s1', timestamp='2024-06-01T10:00:00+00:00',
+                 text='帮我检查一下脚本。', role='user')
+        ])
+        custom = self.run_cli('--year', '2024', '--jsonl', str(self.folder / 'custom.jsonl'),
+                              '--out', str(self.folder / 'custom.html'))
+        self.assertEqual(custom['agents'], ['Alto'])
+
+
+if __name__ == '__main__':
+    unittest.main()

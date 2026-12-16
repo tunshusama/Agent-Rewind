@@ -1,0 +1,194 @@
+/* Same chapter controls, full-bleed paper and light. */
+.track-tabs{display:inline-flex;gap:.17em;align-items:center;justify-content:center;position:relative;border:1.25px solid currentColor;border-radius:3em;padding:.21em;font-size:clamp(13px,1.14vw,28px);line-height:1.25}
+.track-tabs button{padding:.46em 1.26em;border-radius:3em}
+.track-tabs button[aria-pressed=true]{background:var(--ink);color:var(--tab-text,#272332)}
+.track-tabs button[aria-pressed=false]:hover{background:#8c868733}
+.cast-copy .track-tabs{margin-bottom:3.1vh}
+.band:not([data-dark]) .track-tabs{--tab-text:var(--ivory)}
+.cast-copy .ui-detail small{display:block;font-size:.64em;margin-top:.62em;opacity:.8}
+.frame.band .cast-copy h1{font-size:calc(min(9.4 * var(--u),62vw / var(--len)));overflow-wrap:anywhere;line-height:1.2}
+.rank-item{overflow-wrap:anywhere}
+.rank-item>div{display:flex;align-items:baseline;gap:.9em;justify-content:space-between}
+.rank-item b{float:none;white-space:nowrap}
+.rank-item[data-selected]{color:#ffca81}
+.rank-item small{font:500 14px/1.6 var(--face)}
+.frame:is(.coast,.tides,.agentstar,.modelstar,.phrase){--grain-alpha:.047;--bg:#151425;--ink:#fff6de}
+.frame.coast,.frame.coast[data-dark]{--ink:#fff5dd;--tab-text:#101e36;--bg:#0b172c}
+.frame.tides,.frame.tides[data-dark]{--ink:#e3fbfc;--tab-text:#143048}
+.frame.coast footer{color:#eefef6}
+.frame:is(.coast,.tides,.agentstar,.modelstar,.phrase) main{isolation:isolate}
+.scenescape{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
+.sea-heading,.sea-controls{position:absolute;top:13.1%;text-align:left}
+.sea-heading{left:7.4%;width:58%;line-height:1.23;pointer-events:none}
+.sea-heading p{font-size:clamp(15px,1.53vw,34px);font-weight:680;letter-spacing:0}
+.sea-heading h1{margin:1.1vh 0 1.9vh;line-height:1.23;font-size:min(4.38vw,7.1vh,94vw / var(--length));font-weight:780;letter-spacing:-.042em}
+.sea-heading em{font-style:normal;color:#ffbd88}
+.sea-heading small{font-size:clamp(12px,1.085vw,26px);font-weight:580}
+.sea-controls{right:7.4%;display:flex;align-items:flex-end;flex-direction:column;gap:1.55vh}
+.sea-controls .link{font-size:clamp(13px,1.02vw,26px)}
+.tides .sea-heading h1{font:400 min(5.52vw,8.8vh)/1.2 var(--cond);letter-spacing:.005em}
+.tides .sea-heading span{font:680 .44em/1.1 var(--face);letter-spacing:-.04em}
+.tides .sea-heading em{color:#b7ffef}
+.tides .sea-heading small{color:#d3edf9}
+.sea-axis{position:absolute;inset:0;pointer-events:none;clip-path:inset(34% 0 8.5%)}
+.sea-month{position:absolute;top:0;height:100%;width:calc(89.2% / 12);left:calc(5.4% + var(--i) * 89.2% / 12);color:#fffef0;text-align:center;pointer-events:auto;outline-offset:-4px}
+.sea-month:focus-visible{background:#fff1;outline:none}
+.surf-date,.surf-pin,.surf-word{position:absolute;left:50%;translate:-50% -50%;display:block}
+.surf-date{top:87%;font:400 clamp(15px,1.56vw,36px)/1.2 var(--cond);letter-spacing:.03em;opacity:.82}
+.surf-date small{font:650 .65em/1 var(--face);margin-left:.22em}
+.surf-pin{z-index:1;top:var(--level);width:min(4.23vw,7.6vh);aspect-ratio:1;display:grid;place-items:center;transition:scale .26s var(--ease);border-radius:50%;color:#0e333e}
+.coast .sea-month:not(.absent) .surf-pin{background:radial-gradient(ellipse at 35% 35%,#fffefa 25%,#fff9e9 73%,#d2e3dc);border:.18vw solid #fffdf1;box-shadow:0 .24vw .06vw #176a6d85,0 .56vw .83vw #113f554a,inset 0 0 0 1px #b3cfcf}
+.surf-pin img.dark-badge,.coin-core img.dark-badge,.runners img.dark-badge{background:#161c2c;border-radius:50%;padding:10%}
+.surf-pin img{width:73%;height:73%;object-fit:contain}
+.initials{font:750 1.16em var(--face);letter-spacing:-.05em}
+.surf-word{top:calc(var(--level) + min(4.68vw,8.1vh));width:96%;color:#fffef0;text-shadow:0 1px 4px #051429,0 0 10px #051429;font-size:clamp(11px,1.01vw,26px);line-height:1.44}
+.surf-word b{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;letter-spacing:-.035em}
+.surf-word small{font-size:.93em;white-space:nowrap;display:block;font-weight:620}
+.sea-month.leading .surf-date{opacity:1;color:#ffe3a0}
+.sea-month.leading .surf-pin,.sea-month:hover .surf-pin{scale:1.17}
+.sea-month.leading .surf-date:after{content:"";position:absolute;top:128%;left:50%;translate:-50% 0;width:6px;height:6px;border-radius:50%;background:currentColor}
+.tides .surf-word{top:calc(var(--level) - min(2.22vw,3.7vh));text-shadow:0 1px 5px #001527;color:#d1fbff;font-size:clamp(12px,1.16vw,30px)}
+.tides .leading .surf-word{color:#ffdfa9}
+.tides .absent .surf-word{font-size:clamp(11px,1vw,24px);opacity:.8}
+.sea-month.absent .surf-date{opacity:.73}
+@media(min-aspect-ratio:1001/1000){
+ .coast .surf-word b{white-space:normal;overflow-wrap:anywhere;line-height:1.1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+ .sea-heading{top:12.2%}
+ .sea-heading h1{font-size:min(4.27vw,6.7vh,90vw / var(--length));margin:.79vh 0 1.15vh}
+ .tides .sea-heading h1{font-size:min(5.52vw,8.8vh)}
+}
+/* A recessed disc with a reeded edge and an enamel product mark. */
+.frame.agentstar{--ink:#fff0c0}
+.prize-title{position:absolute;top:10.6%;font-size:min(2.25vw,3.92vh);letter-spacing:.08em;font-weight:680}
+.prize-title:before,.prize-title:after{content:"✦";display:inline-block;margin:0 .92em;font-size:.65em;vertical-align:middle;color:#ffd780}
+.medallion,.runners{position:absolute;left:50%;top:36.7%;width:min(25.4vw,35.6vh);aspect-ratio:1;translate:-50% -50%;perspective:130vh}
+.coin{position:absolute;inset:0;border-radius:50%;background:repeating-conic-gradient(#f4bb5d 0deg .54deg,#985422 .65deg 1.25deg,#ffedab 1.32deg 2deg);box-shadow:0 0 0 .22vh #ffdd88,inset 0 0 0 .45vh #ffebaf,0 .45vh 0 #854221,0 .82vh 0 #bd783b,0 1vh 0 #68321b,0 2.3vh 3vh #36110fa3,0 0 4.2vh #ffb9547a;overflow:hidden}
+.coin:before,.coin:after,.coin-core{content:"";position:absolute;border-radius:50%}
+.coin:before{inset:3.6%;background:conic-gradient(from 61deg,#ffda80,#a45215,#ffe499,#fff8d7,#e19637,#ffed97,#a75613,#fff9d7,#ffda80);box-shadow:0 0 0 .15vh #8c481a,0 0 0 .4vh #ffedaf,inset 0 0 0 .3vh #fff0a8}
+.coin-core{inset:10.7%;display:grid;place-items:center;background:radial-gradient(ellipse at 20% 0,#fffef0,#ffe6ac 80%);box-shadow:0 0 0 .45vh #ffdb80,0 0 0 .65vh #a45e22,inset .18vh .55vh 1.53vh #82400f92,inset 0 -.37vh .1vh #fff4c9}
+.coin-core img{border-radius:32%;width:71%;height:71%;object-fit:contain;filter:drop-shadow(0 .29vh 0 #8f4b1d) drop-shadow(.35vh .92vh .44vh #652b174a)}
+.coin-core .initials{color:#722a24;font:400 min(9vw,12vh) var(--cond)}
+.coin:after{inset:0;background:linear-gradient(105deg,transparent 36%,#fffdeaa1 46%,transparent 57%);background-size:300% 100%;background-position:100% 50%;mix-blend-mode:screen}
+.runners{pointer-events:none}
+.runners i{position:absolute;inset:37%;border-radius:50%;background:#fff7d9;display:grid;place-items:center;opacity:0;color:#392535;box-shadow:0 1vh 1.9vh #430e2185}
+.runners img{height:73%;width:73%;object-fit:contain}
+.frame main>.prize-name{position:absolute;top:66.4%;width:90%;translate:0 -50%;animation:none}
+.prize-name h1{font:400 min(8.6vw,11.6vh,127vw / var(--length))/1.22 var(--cond),var(--face);letter-spacing:-.012em;color:#fff2ca;text-shadow:0 .2vh 0 #c16a3b,0 .6vh 1vh #22071863}
+.prize-caption{position:absolute;top:75.5%;width:90%;display:flex;flex-direction:column;align-items:center;gap:1.05vh}
+.prize-caption p{font-size:min(1.9vw,3.3vh);font-weight:740}
+.prize-caption small{font-size:min(1.19vw,2.1vh);font-weight:580}
+.prize-caption .link{margin-top:1.13vh;font-size:min(1.11vw,2vh);opacity:.87}
+.frame.modelstar{--ink:#edf9ef}
+.modelstar .prize-title{top:21.5%}
+.modelstar .prize-caption{top:65%;gap:1.4vh}
+.frame.modelstar main>.prize-name{top:44.6%}
+.modelstar .prize-name h1{color:#fffbed;text-shadow:0 0 3.1vh #6eedd660,0 0 .17em #12354d88;font-size:min(13.2vw,18.9vh,135vw / var(--length))}
+@media(prefers-reduced-motion:no-preference){
+ .frame main>.medallion{animation:none}
+ .coin{animation:coinEnter 1.62s .64s cubic-bezier(.14,.76,.18,1) backwards,coinBreathe 4s 2.27s ease-in-out infinite alternate}
+ .coin:after{animation:coinFlash 5.2s 1.42s ease-out infinite}
+ .runners i{animation:runnerOrbit 1.62s calc(.105s + var(--order) * .037s) ease-in-out both}
+ .prize-title{animation:intro .72s .45s var(--ease) backwards}
+ .prize-name h1{animation:prizeEnter .84s 1.45s var(--ease) backwards}
+ .modelstar .prize-name h1{animation:prizeEnter .88s 1.89s var(--ease) backwards}
+ .prize-caption{animation:intro .86s 2s var(--ease) backwards}
+ .modelstar .prize-caption{animation-delay:2.46s}
+ @keyframes prizeEnter{from{opacity:0;transform:translateY(2vh) scale(.92);filter:blur(6px)}}
+ @keyframes coinFlash{0%{background-position:100% 50%}36%,100%{background-position:0 50%}}
+ @keyframes coinEnter{from{opacity:0;transform:scale(.09) rotateY(-404deg) rotateZ(-19deg)}65%{opacity:1}to{transform:scale(1) rotateY(0)}}
+ @keyframes coinBreathe{from{transform:translateY(0) rotateY(0)}to{transform:translateY(-.82vh) rotateY(9deg)}}
+ @keyframes runnerOrbit{0%{transform:rotate(var(--theta)) translateX(10vh) scale(.25);opacity:0}37%,64%{opacity:1}100%{transform:rotate(calc(var(--theta) + 145deg)) translateX(56vh) scale(.43);opacity:0}}
+}
+/* The answer is a real heading for screen readers, painted once in the reflective scene. */
+.frame.phrase .guess{position:relative;text-shadow:0 2px 16px #282040}
+.phrase .wall{display:none}
+.frame.phrase .answer{position:absolute;inset:0;width:100%;display:block}
+.answer .aurora-type{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;font-size:1px}
+.frame .answer>p,.echo-line,.frame .answer .link{position:absolute;left:50%;translate:-50% 0;white-space:nowrap;margin:0;text-shadow:0 .1em .44em #201d3d}
+.frame .answer>p{top:13.8%;font-size:min(2.04vw,3.54vh);letter-spacing:.08em}
+.echo-line{top:81%;font-size:min(1.66vw,2.9vh);font-weight:570}
+.frame .answer .link{top:87%}
+.honours{display:flex;gap:7%;margin-top:2vh;align-items:flex-start}
+.honours>div{display:grid;gap:.38vh;max-width:53%;min-width:0}
+.identity .honours small{font-size:calc(.94 * var(--u));color:#76503b}
+.honours b{font-size:min(1.46 * var(--u),24 * var(--u) / var(--length));line-height:1.13;letter-spacing:-.015em;overflow-wrap:anywhere}
+@media(max-aspect-ratio:1/1){
+ .frame.band .cast-copy h1{font-size:min(15vw,11vh,136vw / var(--len))}
+ .cast-copy .track-tabs{margin-bottom:1.44vh;font-size:clamp(12px,3.14vw,18px)}
+ .frame.band .cast-copy p{font-size:min(4.12vw,2.3vh)}
+ .frame.band .disks{top:69%}
+ .cast-copy .actions{margin-top:1.32vh}
+ .frame.coast footer{color:#fff5dd}
+ .frame.coast footer nav{color:#fff6dc}
+ .sea-heading{top:10.6%;left:6%;width:88%}
+ .sea-heading p{font-size:min(4.1vw,2.37vh)}
+ .sea-heading h1{font-size:min(7.3vw,4.5vh,144vw / var(--length));margin:.44vh 0 1.01vh}
+ .sea-heading small{font-size:min(3.13vw,1.9vh)}
+ .tides .sea-heading h1{font-size:min(8.22vw,5vh)}
+ .tides .sea-heading small{font-size:min(2.76vw,1.54vh);white-space:nowrap}
+ .sea-controls{top:24.6%;left:6%;right:6%;flex-direction:row;align-items:center;justify-content:space-between}
+ .sea-controls .link,.sea-controls .track-tabs{font-size:min(3.24vw,1.94vh)}
+ .sea-controls .track-tabs button{padding:.43em 1.05em}
+ .sea-axis{clip-path:none}
+ .sea-month{top:calc(31.9% + var(--i) * 57.5% / 12);height:calc(57.5% / 12);width:100%;left:0;clip-path:none}
+ .surf-date,.surf-pin,.surf-word,.tides .surf-word{top:50%}
+ .surf-date{left:7%;font-size:min(4.26vw,2.35vh)}
+ .surf-pin{left:var(--level);width:min(7.47vw,3.58vh)}
+ .surf-word,.tides .surf-word{width:max-content;max-width:46%;left:calc(var(--level) - min(5.7vw,2.7vh));translate:-100% -50%;font-size:min(3.18vw,1.91vh);line-height:1.23;text-align:right}
+ 
+ .surf-word small{font-size:.81em}
+ .surf-word b{max-width:100%}
+ .surf-word{max-width:min(41vw,calc(var(--level) - 22vw))}
+ .tides .surf-word,.tides .absent .surf-word{font-size:min(3.6vw,2.11vh)}
+ .tides .surf-word small{font-size:1em}
+ .sea-month.leading .surf-date:after{top:50%;left:174%;translate:-50% -50%}
+ .prize-title{font-size:min(5.45vw,3.17vh);top:14.6%}
+ .medallion,.runners{width:min(56vw,30vh)}
+ .prize-name h1{font-size:min(16vw,10.1vh,132vw / var(--length))}
+ .frame main>.prize-name{top:61%}
+ .prize-caption{top:70%}
+ .prize-caption p{font-size:min(4.1vw,2.35vh)}
+ .prize-caption small,.prize-caption .link{font-size:min(3.5vw,2.09vh)}
+ .modelstar .prize-name h1{font-size:min(20vw,13.4vh,140vw / var(--length))}
+ .frame .answer>p{font-size:min(4.6vw,3vh);top:19%}
+ .echo-line{font-size:3.86vw}
+ .frame .answer .link{font-size:3.26vw}
+ .honours{margin:1vh auto 0;justify-content:center}
+ .identity .honours small{font-size:min(2.6vw,1.45vh)}
+ .honours b{font-size:min(3.4vw,1.93vh,49vw / var(--length))}
+}
+@media(min-aspect-ratio:1001/1000) and (max-aspect-ratio:3/2){
+ .collect .identity h1{margin:1vh 0}
+ .honours{margin-top:1.2vh}
+ .collect .identity p{font-size:1.42vw}
+}
+@media(min-aspect-ratio:3/5) and (max-aspect-ratio:1/1){
+ .frame.band .cast-copy h1{font-size:min(9.5vw,8.7vh,130vw / var(--len))}
+ .frame.band .disks{top:70.6%}
+}
+@media(min-aspect-ratio:19/10){
+ .frame.band .cast-copy{left:11.5%}
+ .frame.band .disks{left:51%}
+}
+@media(min-aspect-ratio:1001/1000) and (max-width:1030px){
+ .tides .sea-controls .track-tabs button{padding:.43em .79em}
+ .tides .sea-heading{width:55%}
+ .tides .sea-heading small{font-size:1.19vw}
+ .sea-heading small{font-size:1.27vw}
+}
+
+/* Keep the labels readable as the water moves underneath. */
+.surf-word{isolation:isolate;color:#fffefa;text-shadow:0 1px 4px #023047bf}
+
+
+.tides .absent .surf-word{opacity:1}
+.frame:is(.modelstar,.phrase) main:before{content:"";position:absolute;inset:0 0 71%;background:linear-gradient(#0c0c29a6,transparent);pointer-events:none}
+.frame.notebook:not([data-dark]) #cinema[aria-pressed=false]{background:#a0d9bf}
+@media(max-aspect-ratio:1/1){
+ .frame.end:not([data-dark]) #info{background:#fff2d5ed}
+ .frame.phrase main:before{inset:0 0 67%;background:linear-gradient(#0c0c29ae,#0c0c2944 65%,transparent)}
+
+}
+
+.coast .leading:not(.absent) .surf-pin{outline:2px solid #ffbe83;outline-offset:2px}
+@media(aspect-ratio <= 1/1){.coast .sea-month{background:linear-gradient(90deg,transparent 14%,#cfedff22 14% var(--level),transparent var(--level)) center / 100% 72% no-repeat}}

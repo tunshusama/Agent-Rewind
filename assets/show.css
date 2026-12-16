@@ -1,0 +1,124 @@
+/* One sheet of water, from the key press to the last echo. */
+.frame.phrase.burst{--ink:#fff2d6;--bg:#181833}
+.frame.phrase .answer{pointer-events:none}
+.frame.phrase .answer .link{pointer-events:auto}
+.frame.phrase .answer .link:disabled{pointer-events:none}
+.frame.phrase.clicked .mystery{pointer-events:none}
+.frame.phrase .answer .echo-line{max-width:92vw;white-space:normal;text-wrap:balance}
+@media (prefers-reduced-motion:no-preference){
+ #stage.phrase.clicked .mystery{
+  animation:sink-key 1.33s both;transition:none;transform-origin:50% 70%
+ }
+ #stage.phrase.clicked .mystery span{animation:sink-caption .6s .12s both}
+ #stage.phrase.clicked .guess{animation:sink-caption .82s .05s both}
+ #stage.phrase.clicked .key-sky{animation:dim-key-sky 1.3s both}
+ #stage.phrase.clicked .ripple14{animation:ring-out 1.18s .19s ease-out both}
+ #stage.phrase.clicked .answer>p{animation:surface-copy 1.07s 2.26s var(--ease) backwards}
+ #stage.phrase.clicked .answer .echo-line{animation:surface-copy 1.15s 3.11s var(--ease) backwards}
+ #stage.phrase.clicked .answer .link{animation:surface-copy .9s 3.52s var(--ease) backwards}
+ @keyframes sink-key{
+  0%{transform:none;opacity:1}
+  17%{transform:translateY(2.2vh) scale(.97,.93);opacity:1}
+  49%{transform:translateY(5vh) scale(.88,.77);opacity:.86}
+  100%{transform:translateY(11vh) scale(.66,.32);opacity:0}
+ }
+ @keyframes dim-key-sky{0%{opacity:1}55%{opacity:.6}100%{opacity:0}}
+ @keyframes sink-caption{from{opacity:1}to{opacity:0;transform:translateY(1.7vh)}}
+ @keyframes ring-out{0%{opacity:0;scale:.63}24%{opacity:.83}100%{scale:2.55;opacity:0}}
+ @keyframes surface-copy{from{opacity:0;transform:translate3d(0,2.25vh,0)}}
+}
+
+.frame.phrase .answer .link{animation:none}
+.frame.phrase.clicked:not([data-rest]) .answer .link:disabled{opacity:1}
+/* The suspended mirror, heading and result share a centre axis at every width. */
+.frame.modelstar{--ink:#fff1d2;--spot:#ffba72}
+.frame.modelstar main:before{display:none}
+.frame.modelstar .prize-title{top:33.7%;font-size:min(2.07vw,3.7vh);letter-spacing:.14em;text-shadow:0 .23vh .65vh #181335}
+.frame.modelstar main>.prize-name{top:51%;width:96%;display:grid;place-items:center}
+.frame.modelstar .prize-name h1{
+ font-size:min(13.6vw,16.3vh,126vw / var(--length));white-space:nowrap;line-height:1.28;
+ padding:0 .065em .06em;letter-spacing:-.012em;font-variant-numeric:normal
+}
+.frame.modelstar .prize-caption{top:64%;gap:1.52vh;text-shadow:0 .19vh .7vh #18122b}
+.frame.modelstar .prize-caption p{font-size:min(2.07vw,3.58vh)}
+.frame.modelstar .prize-caption small{font-size:min(1.33vw,2.39vh);color:#fff2d6}
+.frame.modelstar .prize-caption .link{margin-top:1.42vh;color:#fff4d8}
+@media (max-aspect-ratio:1/1){
+ .frame.modelstar .prize-title{top:36%;font-size:min(5.2vw,3.65vh)}
+ .frame.modelstar .prize-name h1{font-size:min(19vw,12.6vh,131vw / var(--length))}
+ .frame.modelstar .prize-caption{top:61%;gap:1.7vh}
+ .frame.modelstar .prize-caption p{font-size:min(4vw,2.76vh)}
+ .frame.modelstar .prize-caption small{font-size:min(3.2vw,2.39vh)}
+}
+@media (prefers-reduced-motion:no-preference){
+ .frame.modelstar .prize-title{animation:intro .65s .22s var(--ease) backwards}
+ .frame.modelstar .prize-name h1{animation:headliner 1.06s .38s cubic-bezier(.16,.76,.25,1) backwards}
+ .frame.modelstar .prize-caption{animation:intro .93s .95s var(--ease) backwards}
+ @keyframes headliner{
+  0%{opacity:0;transform:translateY(2.3vh) scale(.8)}
+  60%{opacity:1;transform:translateY(0) scale(1.022)}
+  100%{opacity:1;transform:none}
+ }
+}
+/* A single persistent strip of controls above both painted surfaces. */
+body{isolation:isolate}
+#stage.frame{isolation:auto;background:none}
+#stage:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:-4;background:var(--bg)}
+.frame.frozen.city-open main>[inert]{visibility:hidden}
+.frame.frozen .city-out{display:none}
+#stage>main{isolation:isolate;outline:none}
+.frame.frozen{z-index:3;box-shadow:none}
+.frame.frozen:before{display:none}
+.frame.frozen.phrase.burst :is(.key-sky,.mystery,.guess){visibility:hidden}
+.segue{position:fixed;pointer-events:none;z-index:4}
+.halo-cut{height:0;width:0}
+.halo-cut i,.halo-cut b{position:absolute;inset:-22vmin auto auto -22vmin;width:44vmin;height:44vmin;border-radius:50%}
+.halo-cut i{border:.2vmin solid currentColor}
+.halo-cut i:nth-child(2){border-width:.58vmin}
+.halo-cut b{background:radial-gradient(closest-side,#fffbd3,#ffbc5b70 34%,#f5846400)}
+.trace-cut{inset:23% 20% 27%;display:grid;place-items:center}
+.trace-cut i,.trace-cut b{position:absolute;width:100%;height:100%;border-radius:50%;background:radial-gradient(closest-side,#feffed,#8affef9f 40%,transparent)}
+.trace-cut b{height:.3vh;border-radius:.2em;background:linear-gradient(90deg,transparent,#fffade 32% 68%,transparent)}
+.sweep-cut{left:-20%;top:41%;width:140%;height:30%}
+.sweep-cut svg{width:100%;height:100%;mask-image:linear-gradient(90deg,transparent,#000 38% 62%,transparent)}
+
+/* The same shelf serves one-off peak days and a two-volume conversation comparison. */
+@media(orientation:landscape){
+ .frame.long .cross h1{font-size:min(4.47vw,8.2vh);white-space:nowrap}
+ .frame:is(.duet,.peak,.long) .waypoint{rotate:0deg}
+ .frame:is(.duet,.peak,.long) .paths:is(.n5,.n6) .waypoint{height:min(7.5vh,5.4vw);--depth:min(1vw,1.71vh)}
+ .frame:is(.duet,.peak,.long) .paths:is(.n5,.n6) .waypoint b{font-size:min(1.95vw,3.54vh,22vw / var(--label))}
+ .frame:is(.duet,.peak,.long) .waypoint.r4{left:-2%;width:92%;z-index:0}
+ .frame:is(.duet,.peak,.long) .waypoint.r5{left:2.5%;width:95%;z-index:-1}
+ .frame:is(.duet,.peak,.long) .waypoints .waypoint strong{flex:none}
+ .frame:is(.duet,.peak,.long) .paths.n1 .waypoint{height:min(14.2vh,9.3vw);width:100%}
+ .frame:is(.duet,.peak,.long) .cross .all-rails{top:calc(100% + 6.4vh)}
+ .frame:not([data-dark]).voice .yourwords h1 em{color:#8f2f25}
+}
+@media (orientation:portrait){
+ .frame:is(.duet,.peak,.long) .waypoints{position:absolute;inset:47% auto auto 50%;display:grid;gap:0;translate:-50% 0;width:67vw;height:auto;rotate:0deg}
+ .frame:is(.duet,.peak,.long) .waypoints .waypoint{position:relative;inset:auto;rotate:0deg;translate:0;animation:none;scale:1;width:100%;height:min(8.15vh,13.2vw);font:700 min(4.6vw,2.44vh) var(--face);border-radius:.5em .05em .05em .5em;box-shadow:inset 0 .1em #fff7,inset 0 -.16em #28153570;background-image:linear-gradient(#fff5,transparent 54%,#150e2e33)}
+ .frame:is(.duet,.peak,.long) .waypoints .waypoint b{font-size:min(4.6vw,2.44vh,64vw / var(--label))}
+ .frame:is(.duet,.peak,.long) .waypoint strong{margin-left:auto}
+ .frame:is(.duet,.peak,.long) .waypoint:nth-child(even){margin-left:3.1vw}
+ .frame:is(.duet,.peak,.long) .cross{position:absolute;top:19%;width:93%;left:3.5%;translate:0}
+ .frame:is(.duet,.peak,.long) .paths:is(.n5,.n6) .waypoint{height:6.5vh}
+}
+.panel07 .vent07{grid-column:3}
+
+.frame.topics .river canvas.river-afterimage{position:absolute;inset:0;pointer-events:none}
+.frame .hour-city.city-out{pointer-events:none;z-index:5;animation:none}
+.frame.band main>.disks.restacked.show{animation:none}
+.frame.band main>.disks.restacked .disk .media{animation:none}
+@media (prefers-reduced-motion:no-preference){
+ .frame.band main>.disks.restacked .disk .media{animation:slip-in .49s var(--ease) backwards}
+ .frame.band main>.disks.restacked .disk:nth-child(2) .media{animation-delay:.045s}
+ .frame.band main>.disks.restacked .disk:nth-child(3) .media{animation-delay:.09s}
+ @keyframes slip-in{from{transform:translateY(-8%) scale(.94);opacity:.28}}
+ .glass07 :is(h2,p,svg){animation:new-project .4s ease-out backwards}
+ @keyframes new-project{from{opacity:.08;transform:translateY(1.05cqw)}}
+}
+
+/* The face is static. Hands and outer rays share a single transparent layer. */
+.frame.rhythm .dial .spectrum{z-index:0}
+.frame.rhythm .dial .ui-center,.frame.rhythm .dial .day-hint{z-index:1}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Agent Rewind"
+  short_description: "用本机 AI Agent 记录一键生成带配乐和转场的离线互动年度报告"
+  default_prompt: "用 $agent-rewind 运行 run.py 在本机制作今年的 Agent 年度总结，完成后给我校验结果和离线 HTML 路径。"

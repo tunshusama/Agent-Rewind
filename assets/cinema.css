@@ -1,0 +1,20 @@
+#cinema{display:flex;justify-content:center;align-items:center;width:auto;gap:.36em;font-size:clamp(13px,1vw,23px);white-space:nowrap;padding:0 .66em;height:2.08em;border-radius:40px}
+#cinema svg{width:1.04em;fill:currentColor;stroke:none}
+#cinema[aria-pressed=true] .play-icon,#cinema[aria-pressed=false] .pause-icon{display:none}
+#cinema[aria-pressed=true]{background:#151419;color:#ffedc9}
+[data-dark] #cinema[aria-pressed=true],.night #cinema[aria-pressed=true],.first #cinema[aria-pressed=true],.tokens #cinema[aria-pressed=true]{background:#ffedc9;color:#151419}
+.ui-press .ripple{opacity:0}
+#stage .ui-press .pulse-line{stroke-width:2.7}
+#stage[data-dark] .plant{filter:drop-shadow(0 1vh 2vh #161841)}
+.handoff{position:fixed;z-index:10;width:0;height:0;pointer-events:none}
+.handoff i,.handoff b{position:absolute;width:100vmin;height:100vmin;left:-50vmin;top:-50vmin;border-radius:50%;box-sizing:border-box;border:2px solid #fffae2}
+.handoff i:nth-child(2){border:1.13vmin solid #ffb34a}
+.handoff i:nth-child(3){border:2.3vmin solid #ef5429}
+.handoff i:nth-child(4){border:.67vmin solid #ffa16f}
+.handoff b{background:radial-gradient(circle at 38% 41%,#fff7de 0%,#ffda7a 53%,#ff9852 91%);border:none}
+.frozen .freezeWave{visibility:hidden}
+.frame .opening .cube:hover:after{opacity:.44}
+.frame.frozen .disk .media{animation:none!important}
+@media(max-width:740px){#cinema span{display:none}#cinema{width:29px;padding:0}.ui-chapter .brand+sup{font-size:10px}}
+@media(max-width:370px){header button{width:28px}#cinema{width:25px}}
+@media(prefers-reduced-motion:reduce){.handoff,.packet{display:none}.submitted .board{visibility:hidden}}

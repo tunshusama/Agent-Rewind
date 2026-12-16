@@ -1,0 +1,6 @@
+# The Skill manifest hashes exact bytes, including the Windows launcher.
+* -text
+*.mp3 binary
+*.woff2 binary
+*.jpg binary
+*.webp binary
