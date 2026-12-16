@@ -304,14 +304,14 @@ class TemplateTests(unittest.TestCase):
         zst_path.parent.mkdir(parents=True, exist_ok=True)
         zst_path.write_bytes(base64.b64decode(zst_b64))
 
-        # Force pure-Python fallback (disable C zstandard, ctypes libzstd, and zstd CLI).
+        # Force pure-Python fallback (disable C zstandard, ctypes libzstd, zstd CLI, and Node zstd).
         probe = (
             'import builtins, sys; '
             'real_import = builtins.__import__; '
             'builtins.__import__ = lambda name, *a, **kw: (_ for _ in ()).throw(ImportError(name)) '
             'if name in ("compression", "compression.zstd", "zstandard", "pyzstd") else real_import(name, *a, **kw); '
             'sys.path.insert(0, sys.argv[1]); '
-            'import zst; zst._LIBZSTD = None; zst._find_zstd_cli = lambda: None; '
+            'import zst; zst._LIBZSTD = None; zst._find_zstd_cli = lambda: None; zst._NODE_ZSTD_BIN = None; '
             'import run; sys.argv = ["run.py"] + sys.argv[2:]; raise SystemExit(run.main())'
         )
         bare_env = dict(self.env, PATH='')
@@ -470,6 +470,103 @@ class TemplateTests(unittest.TestCase):
         quoted = self.run_cli('--year', '2025', '--sources', 'codex', '--out', str(self.folder / 'quoted.html'))
         self.assertEqual(quoted['inputs'], 1)
         self.assertIn('reasoning', quoted['review']['first'])
+
+    def test_first_prompt_url_and_path_option_a(self):
+        # Case A: Bare Figma link as first prompt -> clean local summary + needs_llm.first + first_session context
+        self.rows('figma_bare.jsonl', [
+            dict(id='1', agent='Codex', session='s1', timestamp='2025-01-03T10:00:00+00:00',
+                 text='https://www.figma.com/design/abc123XYZ987654/My-App-Design?node-id=12-34&t=9999', role='user'),
+            dict(id='2', agent='Codex', session='s1', timestamp='2025-01-03T10:01:00+00:00',
+                 text='帮我按这个设计稿写一个响应式卡片组件，支持深色模式。', role='user'),
+            dict(id='3', agent='Codex', session='s2', timestamp='2025-01-04T10:00:00+00:00',
+                 text='另外一个会话的输入', role='user'),
+        ])
+        out_a = self.folder / 'figma_bare.html'
+        meta_a = self.run_cli('--year', '2025', '--jsonl', str(self.folder / 'figma_bare.jsonl'), '--out', str(out_a))
+        self.assertEqual(meta_a['review']['first'], '发来了一个 Figma 链接。')
+        self.assertNotIn('https://www.figma.com', out_a.read_text(encoding='utf-8'))
+        data_a = json.loads(out_a.read_text(encoding='utf-8').split('<script id="data" type="application/json">')[1].split('</script>')[0])
+        self.assertTrue(data_a['memories'][0]['summarized'])
+        self.assertFalse(data_a['memories'][0]['whole'])
+        self.assertIn('first', meta_a['needs_llm'])
+        self.assertIn('url', meta_a['needs_llm']['first']['reasons'])
+        fs = meta_a['llm_context']['first_session']
+        self.assertIn('figma.com', fs['first_raw'])
+        self.assertEqual(fs['follow_ups'], ['帮我按这个设计稿写一个响应式卡片组件，支持深色模式。'])
+
+        # Agent refines first prompt using first_session context via --patch
+        patched = self.run_cli('--patch', str(out_a), '--patch-json',
+                               json.dumps({'first': '发来一份 Figma 设计稿，开启这一年的第一次响应式卡片还原。'}, ensure_ascii=False))
+        self.assertTrue(patched['patched'] and patched['verified'])
+        self.assertEqual(patched['review']['first'], '发来一份 Figma 设计稿，开启这一年的第一次响应式卡片还原。')
+
+        # Case B: URL + natural language -> collapses URL into readable tag, keeps human intent
+        self.rows('figma_mixed.jsonl', [
+            dict(id='1', agent='Codex', session='s1', timestamp='2025-01-05T10:00:00+00:00',
+                 text='https://www.figma.com/design/abc123/App?node-id=1-2 帮我把这个登录页还原成代码', role='user'),
+        ])
+        out_b = self.folder / 'figma_mixed.html'
+        meta_b = self.run_cli('--year', '2025', '--jsonl', str(self.folder / 'figma_mixed.jsonl'), '--out', str(out_b))
+        self.assertEqual(meta_b['review']['first'], '[Figma 链接] 帮我把这个登录页还原成代码')
+        self.assertNotIn('node-id=1-2', out_b.read_text(encoding='utf-8'))
+
+        # Case C: Bare local file path -> basename-only summary, never leaks parent path
+        self.rows('path_bare.jsonl', [
+            dict(id='1', agent='Codex', session='s1', timestamp='2025-01-06T10:00:00+00:00',
+                 text='/Users/alice/Downloads/quarterly-report.pdf', role='user'),
+        ])
+        out_c = self.folder / 'path_bare.html'
+        meta_c = self.run_cli('--year', '2025', '--jsonl', str(self.folder / 'path_bare.jsonl'), '--out', str(out_c))
+        self.assertEqual(meta_c['review']['first'], '发来了一个本地文件（quarterly-report.pdf）。')
+        self.assertNotIn('/Users/alice', out_c.read_text(encoding='utf-8'))
+
+    def test_zstd_node_worker_multiframe_and_early_break(self):
+        sys.path.insert(0, str(ROOT))
+        import zst
+        node_bin = zst._find_node_zstd()
+        if not node_bin:
+            self.skipTest('Node.js v22.15+ with zlib.createZstdDecompress not installed')
+        # Build multi-frame valid session, subagent session (early break), and corrupt file via Node
+        codex_dir = self.folder / '.codex/sessions/2025/05/01'
+        codex_dir.mkdir(parents=True, exist_ok=True)
+        subprocess.run([node_bin, '-e', r"""
+const fs = require('fs'), zlib = require('zlib'), path = require('path');
+const dir = process.argv[1];
+const f1 = zlib.zstdCompressSync(Buffer.from(JSON.stringify({type:'session_meta',timestamp:'2025-05-01T10:00:00Z',payload:{id:'m1',source:'cli'}}) + '\n'));
+const f2 = zlib.zstdCompressSync(Buffer.from(JSON.stringify({type:'event_msg',timestamp:'2025-05-01T10:01:00Z',payload:{type:'user_message',message:'多帧压缩也能一次读全！'}}) + '\n'));
+fs.writeFileSync(path.join(dir, '01_multi.jsonl.zst'), Buffer.concat([f1, f2]));
+const sub = [
+  JSON.stringify({type:'session_meta',timestamp:'2025-05-01T10:00:00Z',payload:{id:'sub1',source:'subagent'}}),
+  JSON.stringify({type:'event_msg',timestamp:'2025-05-01T10:01:00Z',payload:{type:'user_message',message:'SUBAGENT-SHOULD-SKIP'}}),
+].join('\n') + '\n';
+fs.writeFileSync(path.join(dir, '02_sub.jsonl.zst'), zlib.zstdCompressSync(Buffer.from(sub)));
+fs.writeFileSync(path.join(dir, '03_bad.jsonl.zst'), Buffer.from('corrupt-zstd-payload'));
+const ok2 = [
+  JSON.stringify({type:'session_meta',timestamp:'2025-05-01T11:00:00Z',payload:{id:'m2',source:'cli'}}),
+  JSON.stringify({type:'event_msg',timestamp:'2025-05-01T11:01:00Z',payload:{type:'user_message',message:'损坏文件之后依然正常读取！'}}),
+].join('\n') + '\n';
+fs.writeFileSync(path.join(dir, '04_after_bad.jsonl.zst'), zlib.zstdCompressSync(Buffer.from(ok2)));
+""", str(codex_dir)], check=True)
+        probe = (
+            'import builtins, sys; '
+            'real_import = builtins.__import__; '
+            'builtins.__import__ = lambda name, *a, **kw: (_ for _ in ()).throw(ImportError(name)) '
+            'if name in ("compression", "compression.zstd", "zstandard", "pyzstd") else real_import(name, *a, **kw); '
+            'sys.path.insert(0, sys.argv[1]); '
+            'import zst; zst._LIBZSTD = None; zst._find_zstd_cli = lambda: None; '
+            'import run; sys.argv = ["run.py"] + sys.argv[2:]; raise SystemExit(run.main())'
+        )
+        out_html = self.folder / 'node_zst.html'
+        res = subprocess.run([sys.executable, '-B', '-c', probe, str(ROOT), '--year', '2025', '--sources', 'codex',
+                              '--out', str(out_html)], cwd=self.folder, capture_output=True, env=self.env)
+        self.assertEqual(res.returncode, 0, res.stdout.decode('utf-8', 'replace') + res.stderr.decode('utf-8', 'replace'))
+        meta = json.loads(res.stdout.decode('utf-8'))
+        self.assertTrue(meta['ok'] and meta['verified'])
+        self.assertEqual(meta['inputs'], 2)
+        self.assertEqual(meta['warnings'], {'codex': {'errors': 1}})
+        html_text = out_html.read_text(encoding='utf-8')
+        self.assertIn('多帧压缩也能一次读全', html_text)
+        self.assertNotIn('SUBAGENT-SHOULD-SKIP', html_text)
 
 
 if __name__ == '__main__':

@@ -13,7 +13,7 @@ if sys.version_info < (3, 9):
     raise SystemExit("Agent Rewind requires Python 3.9+")
 
 from album import Album, PHRASES, session_flags
-from narrative import sanitize
+from narrative import PATH_RX, URL_RX, sanitize
 from portable import gather, read_portable
 from rewind import demo, dump, selected_sources
 from sources import Reader, SOURCES, platform_data
@@ -95,8 +95,28 @@ def extract_review(data):
     return review
 
 
-def check_needs_llm(data):
+def check_needs_llm(data, first_raw=None):
     needs = {}
+    memories = data.get("memories") or []
+    if memories:
+        m0 = memories[0]
+        reasons = []
+        raw_s = sanitize(first_raw or "") if first_raw else ""
+        if m0.get("summarized"):
+            reasons.append("auto_summary")
+        if not m0.get("whole"):
+            reasons.append("truncated")
+        if raw_s and URL_RX.search(raw_s):
+            reasons.append("url")
+        if raw_s and PATH_RX.search(raw_s):
+            reasons.append("path")
+        if raw_s and ("```" in raw_s or (len(raw_s) > 80 and (raw_s.count("\n") >= 3 or "Traceback" in raw_s))):
+            reasons.append("code_or_multiline")
+        if reasons:
+            needs["first"] = dict(
+                current=m0.get("excerpt", ""),
+                reasons=reasons,
+            )
     fb = data.get("feedback") or {}
     samples = fb.get("samples") or {}
     totals = fb.get("totals") or {}
@@ -485,21 +505,40 @@ def run(args):
     if mode == "full":
         _, _, embedded = read_embedded(page)
         result["review"] = extract_review(embedded)
-        needs = check_needs_llm(embedded)
+        first_raw = bundle[0][0][3] if (bundle is not None and bundle[0]) else None
+        needs = check_needs_llm(embedded, first_raw=first_raw)
         if needs:
             result["needs_llm"] = needs
             if bundle is not None:
                 records, workspace, all_names = bundle
-                lim = 150 if "feedback" in needs else 60
-                built = build_candidates(records, workspace, all_names, limit=lim)
                 ctx = {}
-                if "feedback" in needs or "notebooks" in needs:
-                    ctx["candidates"] = built["candidates"]
-                if "notebooks" in needs:
-                    ctx["workspaces"] = built["workspaces"]
-                if "echoes" in needs:
-                    ctx["short_lines"] = built["short_lines"]
-                result["llm_context"] = ctx
+                if "first" in needs and records:
+                    m0, k0, rm0, r0 = records[0]
+                    follow_ups = []
+                    for _, k, rm, raw in records[1:]:
+                        if (k, rm) == (k0, rm0) and raw:
+                            snippet = re.sub(r"\s+", " ", sanitize(raw)).strip()[:220]
+                            if snippet:
+                                follow_ups.append(snippet)
+                                if len(follow_ups) >= 3:
+                                    break
+                    ctx["first_session"] = dict(
+                        date=m0.date().isoformat(),
+                        agent=all_names.get(k0, k0),
+                        first_raw=re.sub(r"\s+", " ", sanitize(r0 or "")).strip()[:440],
+                        follow_ups=follow_ups,
+                    )
+                if any(k in needs for k in ("feedback", "notebooks", "echoes")):
+                    lim = 150 if "feedback" in needs else 60
+                    built = build_candidates(records, workspace, all_names, limit=lim)
+                    if "feedback" in needs or "notebooks" in needs:
+                        ctx["candidates"] = built["candidates"]
+                    if "notebooks" in needs:
+                        ctx["workspaces"] = built["workspaces"]
+                    if "echoes" in needs:
+                        ctx["short_lines"] = built["short_lines"]
+                if ctx:
+                    result["llm_context"] = ctx
     return result
 
 

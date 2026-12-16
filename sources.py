@@ -186,7 +186,7 @@ class Reader:
                 else:
                     raw = stack.enter_context(path.open("rb"))
                 for line in raw:
-                    if not line.strip():
+                    if line[0] <= 32 and not line.strip():
                         continue
                     if skip_rx is not None and skip_rx.search(line[:320]):
                         continue
@@ -288,10 +288,17 @@ class Reader:
                                        skip_types=(b'custom_tool_call_output', b'function_call_output',
                                                    b'custom_tool_call', b'function_call', b'reasoning',
                                                    b'agent_reasoning', b'agent_message',
+                                                   b'agent_reasoning_delta', b'agent_message_delta',
+                                                   b'agent_message_content_delta', b'reasoning_content_delta',
                                                    b'exec_command_begin', b'exec_command_end',
-                                                   b'exec_command_output_delta', b'additional_tools',
-                                                   b'raw_response_completed', b'web_search_call',
-                                                   b'local_shell_call', b'local_shell_call_output',
+                                                   b'exec_command_output_delta',
+                                                   b'mcp_tool_call_begin', b'mcp_tool_call_end',
+                                                   b'patch_apply_begin', b'patch_apply_end',
+                                                   b'turn_diff', b'item_started', b'view_image',
+                                                   b'compacted', b'context_compacted',
+                                                   b'background_event', b'stream_error', b'warning',
+                                                   b'additional_tools', b'raw_response_completed',
+                                                   b'web_search_call', b'local_shell_call', b'local_shell_call_output',
                                                    b'CommandExecution', b'ImageView', b'AgentMessage'),
                                        skip_roles=(b'assistant', b'developer', b'system')):
                 data = record.get("payload")

@@ -1,4 +1,5 @@
-"""Zero-dependency Zstandard reader: stdlib -> C ext -> ctypes libzstd -> zstd CLI -> O(N) pure-Python RFC 8878."""
+"""Zero-dependency Zstandard reader: stdlib -> C ext -> ctypes libzstd -> zstd CLI -> Node v22.15+ -> O(N) pure Python."""
+import atexit
 import contextlib
 import ctypes
 import ctypes.util
@@ -6,6 +7,7 @@ import io
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 
@@ -60,7 +62,9 @@ def _load_libzstd():
                 candidates.append(str(Path(base) / "lib/libzstd.dylib"))
         candidates.extend([
             "/opt/homebrew/lib/libzstd.dylib",
+            "/opt/homebrew/opt/zstd/lib/libzstd.dylib",
             "/usr/local/lib/libzstd.dylib",
+            "/usr/local/opt/zstd/lib/libzstd.dylib",
             "/opt/local/lib/libzstd.dylib",
             "libzstd.1.dylib",
             "libzstd.dylib",
@@ -177,6 +181,382 @@ def _find_zstd_cli():
         if Path(item).is_file():
             return item
     return None
+
+
+_NODE_ZSTD_BIN = False
+_NODE_WORKER = None
+
+# Persistent Node.js v22.15+ streaming zstd worker (single V8 startup for all files,
+# supports multi-frame .zst via dec.bytesWritten and instant early-abort via 'C').
+_NODE_WORKER_JS = r"""
+const fs = require("fs"), zlib = require("zlib");
+const out = process.stdout, inp = process.stdin;
+let fd = null, size = 0, offset = 0, dec = null, reading = false, closing = false;
+let queue = [], waiting = false, endedAll = false, errMsg = null, cmdBuf = Buffer.alloc(0);
+const rbuf = Buffer.allocUnsafe(131072);
+
+function sendFrame(tag, payload) {
+  if (payload !== undefined) {
+    const h = Buffer.allocUnsafe(5);
+    h[0] = tag.charCodeAt(0);
+    h.writeUInt32LE(payload.length, 1);
+    out.write(h);
+    if (payload.length) out.write(payload);
+  } else {
+    out.write(Buffer.from(tag));
+  }
+}
+
+function resetFile() {
+  closing = true;
+  if (dec) { try { dec.removeAllListeners(); dec.destroy(); } catch {} dec = null; }
+  if (fd !== null) { try { fs.closeSync(fd); } catch {} fd = null; }
+  queue = []; reading = false; waiting = false; endedAll = false; errMsg = null;
+}
+
+function flushNext() {
+  if (!waiting) return;
+  if (errMsg !== null) {
+    const msg = errMsg;
+    waiting = false;
+    resetFile();
+    sendFrame("E", Buffer.from(msg, "utf8"));
+    return;
+  }
+  if (queue.length > 0) {
+    waiting = false;
+    let total = 0, take = 0;
+    while (take < queue.length && (take === 0 || total + queue[take].length <= 524288)) {
+      total += queue[take].length;
+      take++;
+    }
+    const chunk = take === 1 ? queue.shift() : Buffer.concat(queue.splice(0, take), total);
+    sendFrame("B", chunk);
+    pump();
+    return;
+  }
+  if (endedAll) {
+    waiting = false;
+    resetFile();
+    sendFrame("D");
+    return;
+  }
+  pump();
+}
+
+let framePos = 0, frameEnded = false;
+
+function startFrame() {
+  if (closing || errMsg !== null) return;
+  if (offset >= size) {
+    endedAll = true;
+    flushNext();
+    return;
+  }
+  const cur = zlib.createZstdDecompress({ chunkSize: 262144 });
+  dec = cur;
+  framePos = offset;
+  frameEnded = false;
+  cur.on("data", c => {
+    if (dec !== cur || closing) return;
+    if (c.length) queue.push(c);
+    flushNext();
+  });
+  cur.on("error", e => {
+    if (dec !== cur || closing || frameEnded) return;
+    errMsg = String(e && e.message ? e.message : e);
+    flushNext();
+  });
+  cur.on("end", () => {
+    if (dec !== cur || closing || errMsg !== null) return;
+    frameEnded = true;
+    const used = cur.bytesWritten;
+    dec = null;
+    if (!used) { errMsg = "zstd zero progress"; flushNext(); return; }
+    offset += used;
+    startFrame();
+  });
+  pump();
+}
+
+function pump() {
+  if (closing || reading || !dec || frameEnded || errMsg !== null) return;
+  if (queue.length >= 4) return;
+  if (framePos >= size) {
+    reading = true;
+    dec.end(() => { reading = false; });
+    return;
+  }
+  let n = 0;
+  try {
+    n = fs.readSync(fd, rbuf, 0, rbuf.length, framePos);
+  } catch (e) {
+    errMsg = String(e && e.message ? e.message : e);
+    flushNext();
+    return;
+  }
+  if (n <= 0) {
+    reading = true;
+    dec.end(() => { reading = false; });
+    return;
+  }
+  framePos += n;
+  reading = true;
+  const cur = dec;
+  cur.write(Buffer.from(rbuf.subarray(0, n)), () => {
+    reading = false;
+    if (dec === cur && !closing && !frameEnded && errMsg === null) setImmediate(pump);
+  });
+}
+
+function openFile(filePath) {
+  resetFile();
+  closing = false;
+  try {
+    fd = fs.openSync(filePath, "r");
+    size = fs.fstatSync(fd).size;
+    offset = 0;
+  } catch (e) {
+    resetFile();
+    sendFrame("E", Buffer.from(String(e && e.message ? e.message : e), "utf8"));
+    return;
+  }
+  waiting = true;
+  startFrame();
+}
+
+function processCommands() {
+  while (cmdBuf.length > 0) {
+    const op = cmdBuf[0];
+    if (op === 79) { // 'O' + uint32 len + utf8 path
+      if (cmdBuf.length < 5) return;
+      const len = cmdBuf.readUInt32LE(1);
+      if (cmdBuf.length < 5 + len) return;
+      const p = cmdBuf.subarray(5, 5 + len).toString("utf8");
+      cmdBuf = cmdBuf.subarray(5 + len);
+      openFile(p);
+    } else if (op === 78) { // 'N' next chunk
+      cmdBuf = cmdBuf.subarray(1);
+      waiting = true;
+      flushNext();
+    } else if (op === 67) { // 'C' close current file early
+      cmdBuf = cmdBuf.subarray(1);
+      resetFile();
+      sendFrame("K");
+    } else if (op === 81) { // 'Q' quit
+      resetFile();
+      process.exit(0);
+    } else {
+      resetFile();
+      process.exit(1);
+    }
+  }
+}
+
+inp.on("data", chunk => {
+  cmdBuf = cmdBuf.length ? Buffer.concat([cmdBuf, chunk]) : chunk;
+  processCommands();
+});
+inp.on("end", () => { resetFile(); process.exit(0); });
+"""
+
+
+def _find_node_zstd():
+    global _NODE_ZSTD_BIN
+    if _NODE_ZSTD_BIN is not False:
+        return _NODE_ZSTD_BIN
+    candidates = []
+    found = shutil.which("node")
+    if found:
+        candidates.append(found)
+    home = Path.home()
+    if sys.platform == "win32":
+        for base in (os.environ.get("ProgramFiles"), os.environ.get("NVM_SYMLINK")):
+            if base:
+                candidates.append(str(Path(base) / "nodejs/node.exe"))
+                candidates.append(str(Path(base) / "node.exe"))
+        for env_key in ("LOCALAPPDATA", "APPDATA"):
+            base = os.environ.get(env_key)
+            if base:
+                candidates.append(str(Path(base) / "Volta/bin/node.exe"))
+    else:
+        candidates.extend(["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node",
+                           str(home / ".volta/bin/node"), str(home / ".asdf/shims/node")])
+        for glob_root, pat in (
+            (home / ".nvm/versions/node", "v*/bin/node"),
+            (home / ".fnm/node-versions", "v*/installation/bin/node"),
+            (home / ".local/share/mise/installs/node", "*/bin/node"),
+        ):
+            if glob_root.is_dir():
+                for p in sorted(glob_root.glob(pat), reverse=True)[:4]:
+                    candidates.append(str(p))
+    seen = set()
+    for item in candidates:
+        if not item or item in seen or not Path(item).is_file():
+            continue
+        seen.add(item)
+        try:
+            res = subprocess.run(
+                [item, "-e", "process.exit(typeof require('zlib').createZstdDecompress==='function'?0:1)"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
+            )
+            if res.returncode == 0:
+                _NODE_ZSTD_BIN = item
+                return item
+        except (OSError, subprocess.SubprocessError):
+            continue
+    _NODE_ZSTD_BIN = None
+    return None
+
+
+def _shutdown_node_worker():
+    global _NODE_WORKER
+    proc = _NODE_WORKER
+    _NODE_WORKER = None
+    if proc is None:
+        return
+    try:
+        if proc.poll() is None and proc.stdin:
+            proc.stdin.write(b"Q")
+            proc.stdin.flush()
+            proc.stdin.close()
+    except OSError:
+        pass
+    try:
+        if proc.stdout:
+            proc.stdout.close()
+    except OSError:
+        pass
+    try:
+        proc.wait(timeout=1)
+    except (OSError, subprocess.SubprocessError):
+        try:
+            proc.kill()
+            proc.wait(timeout=1)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+atexit.register(_shutdown_node_worker)
+
+
+def _get_node_worker():
+    global _NODE_WORKER
+    if _NODE_WORKER is not None and _NODE_WORKER.poll() is None:
+        return _NODE_WORKER
+    node_bin = _find_node_zstd()
+    if not node_bin:
+        return None
+    try:
+        proc = subprocess.Popen(
+            [node_bin, "-e", _NODE_WORKER_JS],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            bufsize=0,
+        )
+    except OSError:
+        return None
+    _NODE_WORKER = proc
+    return proc
+
+
+def _read_exact(stream, n):
+    out = bytearray()
+    while len(out) < n:
+        chunk = stream.read(n - len(out))
+        if not chunk:
+            raise ZstdError("node zstd worker closed unexpectedly")
+        out.extend(chunk)
+    return bytes(out)
+
+
+class _NodeZstdStream(io.RawIOBase):
+    """Streaming reader backed by a single persistent Node.js v22.15+ zstd worker."""
+
+    def __init__(self, proc, path):
+        self._proc = proc
+        self._buf = b""
+        self._pos = 0
+        self._active = True
+        self._eof = False
+        encoded = os.fspath(path).encode("utf-8")
+        try:
+            proc.stdin.write(b"O" + struct.pack("<I", len(encoded)) + encoded)
+            self._pull(send_next=False)
+        except OSError as exc:
+            self._active = False
+            self._eof = True
+            _shutdown_node_worker()
+            raise ZstdError("node zstd worker failed to open stream") from exc
+        except ZstdError:
+            self._active = False
+            self._eof = True
+            raise
+
+    def readable(self):
+        return True
+
+    def _pull(self, send_next=True):
+        if send_next:
+            self._proc.stdin.write(b"N")
+        tag = _read_exact(self._proc.stdout, 1)
+        if tag == b"B":
+            length = struct.unpack("<I", _read_exact(self._proc.stdout, 4))[0]
+            self._buf = _read_exact(self._proc.stdout, length)
+            self._pos = 0
+        elif tag == b"D":
+            self._buf = b""
+            self._pos = 0
+            self._active = False
+            self._eof = True
+        elif tag == b"E":
+            length = struct.unpack("<I", _read_exact(self._proc.stdout, 4))[0]
+            msg = _read_exact(self._proc.stdout, length).decode("utf-8", "replace")
+            self._active = False
+            self._eof = True
+            raise ZstdError(msg)
+        else:
+            self._active = False
+            self._eof = True
+            _shutdown_node_worker()
+            raise ZstdError("invalid response from node zstd worker")
+
+    def readinto(self, b):
+        if self._eof:
+            return 0
+        while self._pos >= len(self._buf):
+            if not self._active:
+                self._eof = True
+                return 0
+            try:
+                self._pull(send_next=True)
+            except OSError as exc:
+                self._active = False
+                self._eof = True
+                _shutdown_node_worker()
+                raise ZstdError("node zstd pipe error") from exc
+            if self._eof:
+                return 0
+        view = memoryview(b).cast("B")
+        take = min(len(view), len(self._buf) - self._pos)
+        view[:take] = self._buf[self._pos:self._pos + take]
+        self._pos += take
+        return take
+
+    def close(self):
+        try:
+            if self._active and self._proc and self._proc.poll() is None:
+                try:
+                    self._proc.stdin.write(b"C")
+                    ack = _read_exact(self._proc.stdout, 1)
+                    if ack != b"K":
+                        _shutdown_node_worker()
+                except (OSError, ZstdError):
+                    _shutdown_node_worker()
+                self._active = False
+        finally:
+            self._buf = b""
+            self._eof = True
+            super().close()
 
 
 # RFC 8878 Section 3.1.1.3.2.2 predefined FSE distributions.
@@ -944,5 +1324,10 @@ def open_zstd(path):
                     proc.kill()
                     proc.wait()
             return
+    worker = _get_node_worker()
+    if worker is not None:
+        with _NodeZstdStream(worker, path) as stream:
+            yield io.BufferedReader(stream, buffer_size=262144)
+        return
     with _PureZstdStream(path.read_bytes()) as stream:
         yield io.BufferedReader(stream, buffer_size=131072)

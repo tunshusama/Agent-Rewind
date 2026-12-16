@@ -44,7 +44,7 @@ Agent 会自动读取仓库里的 [AGENTS.md](AGENTS.md) / [CLAUDE.md](CLAUDE.md
 
 ## 支持的数据来源
 
-运行 `python3 -B rewind.py list` 可查看全部来源标识（已内置纯 Python Zstandard 解压器 `zst.py`，无需安装 `zstandard` 即可直接读取 Codex、DeepSeek Harness 等 `.jsonl.zst` / `.jsonl.zstd` 压缩日志）：
+运行 `python3 -B rewind.py list` 可查看全部来源标识（`zst.py` 自动按需复用 Python 3.14 / `zstandard` / 系统 `libzstd` / `zstd` CLI / 本机 Node.js v22.15+ 内置 Zstd 并自带纯 Python 兜底，无需安装依赖即可直接读取 Codex、DeepSeek Harness 等 `.jsonl.zst` / `.jsonl.zstd` 压缩日志）：
 
 - **本机自动识别**：Codex、Claude Code、Antigravity、Cursor、Kimi Code、Kimi 桌面版、Kimi Office、VS Code Chat（含 Insiders）、Gemini CLI、OpenCode、DeepSeek Harness、OpenClaw、Hermes、OpenMausBot
 - **手动导入**：ChatGPT 官方导出（`conversations.json`）、通用 UTF-8 JSONL（任意其他 Agent 均可接入，格式见 [references/input.md](references/input.md)）
