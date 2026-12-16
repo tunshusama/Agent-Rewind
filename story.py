@@ -189,12 +189,17 @@ def render(facts, edit, memories=None, edition=None, copy=None):
                  for b in edition.get("notebooks", [])]
         echoes = []
         if "phrase" in edit["tracks"]:
-            lines=edition.get("echoes") if "echoes" in edition else [q["excerpt"] for q in quotes]
-            for text in lines:
-                for q in re.findall(r"[^。！？!?\n]+[？?]", text):
-                    q=q.strip()
-                    if 7 <= len(q) <= 17 and q != edit["refs"]["phrase"] and q not in echoes:
+            if "echoes" in edition:
+                for text in edition["echoes"]:
+                    q = text.strip()
+                    if 2 <= len(q) <= 24 and q != edit["refs"]["phrase"] and q not in echoes:
                         echoes.append(q)
+            else:
+                for q_row in quotes:
+                    for q in re.findall(r"[^。！？!?\n]+[？?]", q_row["excerpt"]):
+                        q = q.strip()
+                        if 7 <= len(q) <= 17 and q != edit["refs"]["phrase"] and q not in echoes:
+                            echoes.append(q)
         feedback=edition.get("feedback")
         if feedback and sum(feedback["totals"].values()):
             if feedback["snapshot"] != edit["id"]:

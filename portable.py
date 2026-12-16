@@ -4,7 +4,7 @@ import json, re
 from collections import Counter
 import album as accounting
 from sources import SOURCES, Reader, platform_data, timestamp
-from narrative import Collector, OMIT, width
+from narrative import Collector, width
 
 def read_portable(reader, files):
     """Accept only explicit user rows. Do not walk paths contained in the JSONL."""
@@ -27,7 +27,7 @@ def read_portable(reader, files):
                     if row.get('automated') or row.get('is_subagent'):continue
                     text=row['text'];label=row['agent'].strip()
                     if not isinstance(text,str) or not label:raise ValueError
-                    if not re.fullmatch(r'[\w .+\-]{1,24}',label) or width(label)>13 or OMIT.search(label):
+                    if not re.fullmatch(r'[\w .+\-]{1,24}',label) or width(label)>13:
                         raise ValueError
                     if label.casefold() not in lookup:
                         if len(names)>=20:raise ValueError

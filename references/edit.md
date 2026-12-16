@@ -28,9 +28,9 @@ python3 -B rewind.py render --facts ../facts.json --words ../wording.json --out 
 
 使用 `render --facts ../facts.json --story ../story.json --out ../重排版.html`。其他可选字段有 `focus`（已存在的话题）、`tracks`（只能完整重排）、`alias`（无数字的短称号）。数字和产品名通过 refs 的占位符插值，避免剧透。已有原始摘录时，「第一问」优先展示已核验内容。旧版 theme 和 hero 值仅作编译兼容。年度底图在本版统一，搭档和输入数字始终以本机统计为准。
 
-## 回忆模式
+## 回忆模式与敏感摘要替换
 
-首选 `build --memories` 一遍完成。内容由本地规则从有效用户输入中提取。省略没有素材的章节，不用虚构内容补齐。项目、反馈、口头禅及缺失条件见[输入说明](input.md)。含原文的 HTML 属于私人文件。
+首选 `python3 -B run.py`（或 `rewind.py build --memories`）一遍完成。程序不内置保守隐私词表，第一条输入与真实原声默认保留。`run.py` 会在返回 JSON 的 `review` 字段列出实际写入的 `first`、`echoes`、`praise`、`criticism`；如果其中某条包含真实密钥、密码、证件号等严重隐私，可通过 `python3 -B run.py --patch <HTML路径> --redact-json '{"first":"摘要"}'` 就地改成摘要展示并重新校验，而不是直接隐藏。含原文的 HTML 属于私人文件。
 
 `render --facts ../facts.json --memories` 仅供用户授权在原电脑回查原生来源。快照本身没有聊天正文。日期、来源、小时或话题分布不吻合就会停止。ChatGPT 导出和通用 JSONL 请用原文件重新 build。可选 `--picks` 用于有本地复核清单的高级重编，详见 [复核清单](selection.md)。日常使用无需填写清单。
 

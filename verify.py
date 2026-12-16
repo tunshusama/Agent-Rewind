@@ -45,9 +45,9 @@ def check(path,bundle=None):
     if m or ed:
         if len(m)>1 or len(ed['synopses'])!=len(m) or ed.get('first')!=(0 if m else None):
             raise ValueError('首问索引不符')
-        if m and (m[0]['date']!=f['first'] or m[0]['agent']!=f['agents'][f['firstAgent']]['name']):
+        if m and (m[0]['date']!=f['first'] or m[0]['agent']!=f['agents'][f['firstAgent']]['name'] or not isinstance(m[0].get('excerpt'),str) or not 1<=len(m[0]['excerpt'])<=120):
             raise ValueError('首句日期或来源不符')
-        if len(ed['notebooks'])>3 or len(ed['echoes'])>4 or any(not 7<=len(line)<=17 for line in ed['echoes']):
+        if len(ed['notebooks'])>3 or len(ed['echoes'])>4 or any(not isinstance(line,str) or not 2<=len(line)<=24 for line in ed['echoes']):
             raise ValueError('项目或短句长度不符')
         for book in ed['notebooks']:
             if not all(isinstance(book[field],str) and book[field] for field in ('tab','title','summary','glyph')):
@@ -56,10 +56,14 @@ def check(path,bundle=None):
     if feedback:
         if feedback['snapshot']!=s['id'] or feedback['count']!=f['count'] or not 0<sum(feedback['totals'].values())<=f['count']:
             raise ValueError('反馈快照不符')
+        summarized=feedback.get('summarized') or {}
         for name in ('praise','criticism'):
             lines=feedback['samples'][name]
-            if not 0<=len(lines)<=min(3,feedback['totals'][name]) or any(not 1<=len(q)<=22 for q in lines):
+            if not 0<=len(lines)<=min(3,feedback['totals'][name]) or any(not isinstance(q,str) or not 1<=len(q)<=28 for q in lines):
                 raise ValueError('反馈短句不符')
+            indices=summarized.get(name,[])
+            if not isinstance(indices,list) or any(type(idx) is not int or not 0<=idx<len(lines) for idx in indices):
+                raise ValueError('反馈摘要索引不符')
     return {'ok':True,'demo':bool(f.get('demo')),'sources':len(f['agents']),'assets':p.assets,
             'moments':len(data.get('memories',[])),'chapters':2+len(s['tracks'])+bool(ed.get('notebooks'))+bool(feedback)}
 if __name__=='__main__':

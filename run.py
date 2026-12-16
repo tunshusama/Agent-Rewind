@@ -2,20 +2,24 @@
 import argparse
 from datetime import datetime
 import json
+import os
 from pathlib import Path
+import re
 import sys
+import tempfile
 import time
 
 if sys.version_info < (3, 9):
     raise SystemExit("Agent Rewind requires Python 3.9+")
 
+from narrative import sanitize
 from portable import gather
 from rewind import demo, dump, selected_sources
-from sources import SOURCES
 from story import compile_overlay, render
 from verify import check
 
 ROOT = Path(__file__).resolve().parent
+DATA_TAG = re.compile(r'(<script id="data" type="application/json">)(.*?)(</script>)', re.S)
 
 
 class CannotBuild(Exception):
@@ -28,17 +32,21 @@ class CannotBuild(Exception):
 
 def options():
     parser = argparse.ArgumentParser(
-        description="Agent Rewind · 用本机数据制作并校验一份完整离线年报（默认含项目摘要、反馈统计与选中的原话短摘）。",
+        description="Agent Rewind · 用本机数据制作并校验一份完整离线年报，并支持按 Agent 审查结果将严重隐私条目替换为摘要。",
         allow_abbrev=False)
     parser.add_argument("--year", type=int, default=datetime.now().year, help="默认本机当前年份")
     parser.add_argument("--sources", help="只读指定来源，逗号分隔。来源标识见 rewind.py list")
     parser.add_argument("--jsonl", type=Path, nargs="+", help="只读指定的通用 JSONL")
     parser.add_argument("--chatgpt", type=Path, nargs="+", help="只读指定的 ChatGPT 对话导出 JSON")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--memories", action="store_true", help="完整版（默认行为，保留项目摘要与选中的原话短摘）")
+    mode.add_argument("--memories", action="store_true", help="完整版（默认行为，保留项目摘要与原话短摘）")
     mode.add_argument("--stats", action="store_true", help="纯统计版，跳过项目摘要、反馈分析与原话短摘")
     mode.add_argument("--demo", action="store_true", help="只使用内置虚构数据，不读本机历史")
     parser.add_argument("--out", type=Path, help="仓库外的新 .html 文件，默认保存在主目录的 Agent Rewind 文件夹")
+    parser.add_argument("--patch", type=Path, help="就地替换已生成年报中的严重隐私条目为摘要并重新校验")
+    redact = parser.add_mutually_exclusive_group()
+    redact.add_argument("--redact", type=Path, help="配合 --patch 使用的摘要替换 JSON 文件")
+    redact.add_argument("--redact-json", help="配合 --patch 使用的摘要替换 JSON 字符串")
     return parser.parse_args()
 
 
@@ -57,6 +65,139 @@ def destination(args):
     if path.is_symlink() or path.exists():
         raise CannotBuild("output", "输出路径已被占用，请换一个新文件名。")
     return path
+
+
+def extract_review(data):
+    review = {}
+    memories = data.get("memories") or []
+    if memories:
+        review["first"] = memories[0]["excerpt"]
+    echoes = (data.get("edition") or {}).get("echoes") or []
+    if echoes:
+        review["echoes"] = list(echoes)
+    samples = (data.get("feedback") or {}).get("samples") or {}
+    for kind in ("praise", "criticism"):
+        if samples.get(kind):
+            review[kind] = list(samples[kind])
+    return review
+
+
+def read_embedded(path):
+    body = path.read_text(encoding="utf-8")
+    match = DATA_TAG.search(body)
+    if not match:
+        raise CannotBuild("verification", "年报数据块缺失。")
+    return body, match, json.loads(match.group(2))
+
+
+def clean_summary(value, lo, hi, label):
+    if not isinstance(value, str):
+        raise CannotBuild("redact", f"{label}必须是纯文本字符串。")
+    text = re.sub(r"\s+", " ", sanitize(value)).strip()
+    if not lo <= len(text) <= hi:
+        raise CannotBuild("redact", f"{label}长度需在 {lo} 到 {hi} 字之间。")
+    return text
+
+
+def apply_list_patch(current, patch, lo, hi, label, max_len):
+    if isinstance(patch, list):
+        if len(patch) > max_len:
+            raise CannotBuild("redact", f"{label}数量超出上限。")
+        updated = [clean_summary(item, lo, hi, label) for item in patch]
+        return updated, set(range(len(updated)))
+    if isinstance(patch, dict):
+        updated = list(current)
+        touched = set()
+        for raw_key, value in patch.items():
+            try:
+                idx = int(raw_key)
+            except (TypeError, ValueError) as exc:
+                raise CannotBuild("redact", f"{label}索引无效。") from exc
+            if not 0 <= idx < len(updated):
+                raise CannotBuild("redact", f"{label}索引超出范围。")
+            updated[idx] = clean_summary(value, lo, hi, label)
+            touched.add(idx)
+        return updated, touched
+    raise CannotBuild("redact", f"{label}应为索引映射对象或列表。")
+
+
+def patch_report(args):
+    if args.redact is None and args.redact_json is None:
+        raise CannotBuild("redact", "使用 --patch 时需提供 --redact 或 --redact-json。")
+    target = args.patch.expanduser().absolute()
+    if target.is_symlink() or not target.is_file() or target.suffix.lower() != ".html" or target.resolve().is_relative_to(ROOT):
+        raise CannotBuild("output", "只能就地更新项目目录外已生成的年报 HTML。")
+    with target.open("rb") as stream:
+        if b"rewind-v1" not in stream.read(512):
+            raise CannotBuild("output", "只允许更新本工具生成的年报文件。")
+    try:
+        if args.redact is not None:
+            rpath = args.redact.expanduser()
+            if rpath.is_symlink() or not rpath.is_file():
+                raise CannotBuild("redact", "请提供有效的摘要替换 JSON 文件。")
+            edits = json.loads(rpath.read_text(encoding="utf-8-sig"))
+        else:
+            edits = json.loads(args.redact_json)
+    except (OSError, ValueError, UnicodeError) as exc:
+        raise CannotBuild("redact", "摘要替换 JSON 无法解析。") from exc
+    if not isinstance(edits, dict) or not edits or set(edits) - {"first", "echoes", "praise", "criticism"}:
+        raise CannotBuild("redact", "只支持替换 first、echoes、praise、criticism 字段。")
+
+    body, match, data = read_embedded(target)
+    if "first" in edits:
+        memories = data.get("memories") or []
+        edition = data.get("edition") or {}
+        if not memories or not edition.get("synopses"):
+            raise CannotBuild("redact", "该年报不包含可替换的首问条目。")
+        text = clean_summary(edits["first"], 1, 80, "首问摘要")
+        memories[0]["excerpt"] = text
+        memories[0]["whole"] = False
+        memories[0]["summarized"] = True
+        edition["synopses"][0] = text
+
+    if "echoes" in edits:
+        edition = data.get("edition") or {}
+        current = edition.get("echoes") or []
+        if not current:
+            raise CannotBuild("redact", "该年报不包含可替换的水面短句。")
+        updated, _ = apply_list_patch(current, edits["echoes"], 2, 24, "水面短句摘要", 4)
+        phrase = data.get("story", {}).get("refs", {}).get("phrase")
+        if phrase and phrase in updated:
+            raise CannotBuild("redact", "水面短句摘要不能与年度口头禅相同。")
+        edition["echoes"] = updated
+
+    for kind, label in (("praise", "夸奖摘要"), ("criticism", "吐槽摘要")):
+        if kind in edits:
+            feedback = data.get("feedback")
+            if not feedback or not feedback.get("samples", {}).get(kind):
+                raise CannotBuild("redact", f"该年报不包含可替换的{label}。")
+            current = feedback["samples"][kind]
+            max_len = min(3, feedback["totals"][kind])
+            updated, touched = apply_list_patch(current, edits[kind], 1, 28, label, max_len)
+            feedback["samples"][kind] = updated
+            existing = set((feedback.get("summarized") or {}).get(kind, []))
+            if isinstance(edits[kind], list):
+                merged = sorted(touched)
+            else:
+                merged = sorted(existing | touched)
+            feedback.setdefault("summarized", {})[kind] = merged
+
+    encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    updated_body = body[:match.start(2)] + encoded + body[match.end(2):]
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=target.parent, delete=False) as stage:
+        stage.write(updated_body)
+        temp_path = Path(stage.name)
+    try:
+        os.chmod(temp_path, 0o600)
+        report = check(temp_path)
+        if not report["ok"]:
+            raise ValueError
+        os.replace(temp_path, target)
+    except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+        temp_path.unlink(missing_ok=True)
+        raise CannotBuild("verification", "替换摘要后的年报校验未通过，已保留原文件。") from exc
+    return dict(ok=True, verified=True, patched=True, year=data["facts"]["year"], path=str(target),
+                chapters=report["chapters"], review=extract_review(data))
 
 
 def read_report(args):
@@ -99,6 +240,10 @@ def read_report(args):
 
 
 def run(args):
+    if args.patch is not None:
+        return patch_report(args)
+    if args.redact is not None or args.redact_json is not None:
+        raise CannotBuild("redact", "--redact / --redact-json 需配合 --patch 使用。")
     if not 2000 <= args.year <= 2099:
         raise CannotBuild("year", "请指定 2000 至 2099 年。")
     out = destination(args)
@@ -115,10 +260,14 @@ def run(args):
         page.unlink(missing_ok=True)
         raise CannotBuild("verification", "年报写入后的校验未通过，请勿交付。") from exc
     mode = "demo" if args.demo else "stats" if args.stats else "full"
-    return dict(ok=True, verified=True, mode=mode, year=args.year, path=str(page),
-                inputs=facts["count"], days=facts["days"], sources=report["sources"],
-                agents=[facts["agents"][key]["name"] for key in facts["agents"]],
-                chapters=report["chapters"], warnings=warnings)
+    result = dict(ok=True, verified=True, mode=mode, year=args.year, path=str(page),
+                  inputs=facts["count"], days=facts["days"], sources=report["sources"],
+                  agents=[facts["agents"][key]["name"] for key in facts["agents"]],
+                  chapters=report["chapters"], warnings=warnings)
+    if mode == "full":
+        _, _, embedded = read_embedded(page)
+        result["review"] = extract_review(embedded)
+    return result
 
 
 def main():

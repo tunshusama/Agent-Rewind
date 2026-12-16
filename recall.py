@@ -56,8 +56,8 @@ def reviewed_quotes(facts,events,selection):
         if key not in lookup:raise ValueError('未找到已核验摘录，请重新选取')
         date,text=lookup[key]
         excerpt=text[ref['start']:ref['end']]
-        if not excerpt or len(excerpt)>86 or sha(excerpt)!=ref['check'] or re.search(r'[/\\@#<>\[\]{}]|[\x00-\x1f]|\d{5,}|(?:sk-|ghp_|eyJ)[A-Za-z0-9_-]{8,}|密钥|口令|密码|API.?key|secret|token\b',excerpt,re.I):
-            raise ValueError('摘录未通过隐私与完整性核验')
+        if not excerpt or len(excerpt)>86 or sha(excerpt)!=ref['check'] or re.search(r'[\x00-\x1f]',excerpt):
+            raise ValueError('摘录未通过完整性核验')
         quotes.append(dict(date=str(date.date()),agent=facts['agents'][key[1]]['name'],excerpt=excerpt,whole=excerpt==text))
     if quotes[0]['excerpt']!=events[0][3] or not quotes[0]['whole']:
         raise ValueError('第一条输入核验失败')

@@ -19,7 +19,7 @@ let bookIndex=0,voiceIndex=0;
 function firstLine(){return first===null?null:guarded?synopses[first]:memories[first].excerpt}
 function firstLabel(){
  const row=memories[first];
- return date(row.date)+' · '+row.agent+' · '+(guarded?'回顾':row.whole?'原文':'摘录')
+ return date(row.date)+' · '+row.agent+' · '+(guarded?'回顾':row.summarized?'摘要':row.whole?'原文':'摘录')
 }
 function tabs(items,now,action){
  if(items.length<2)return '';return '<div class="pickers">'+items.map((item,j)=>btn(action+j,esc(item.tab||item.name||item.code),'tab','aria-pressed="'+(j===now)+'"')).join('')+'</div>'
@@ -72,7 +72,8 @@ function yourVoice(){
  const m=thoughts[voiceIndex],stats=payload.feedback;
  const n='<em>'+fmt(stats.totals[m.field])+' 条</em>';
  const title=m.field==='praise'?'你的 Agent 收到了你的<br>'+n+'夸奖':'你的 '+n+'吐槽，<br>Agent 也稳稳接住了';
- const quotes=guarded?'':stats.samples[m.field].map(text=>'<li>「'+esc(text)+'」</li>').join('');
+ const sumSet=new Set(stats.summarized?.[m.field]||[]);
+ const quotes=guarded?'':stats.samples[m.field].map((text,i)=>sumSet.has(i)?'<li class="is-summary">'+esc(text)+'</li>':'<li>「'+esc(text)+'」</li>').join('');
  return '<div class="feeling"><div class="feelmark">'+(thoughts.length>1?btn('expression',badgeFace(m.mood),'face-hit','aria-label="切换反馈类型"'):'<div class="face-hit">'+badgeFace(m.mood)+'</div>')+'</div>'+
  '<div class="yourwords" aria-live="polite"><h1>'+title+'</h1>'+
  (quotes?'<ul class="feedback-quotes">'+quotes+'</ul>':'')+'</div></div>'+tabs(thoughts,voiceIndex,'sense')

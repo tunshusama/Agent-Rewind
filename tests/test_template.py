@@ -74,10 +74,10 @@ class TemplateTests(unittest.TestCase):
         self.assertNotIn("duet",solo["story"]["tracks"])
         self.assertIn("peak",solo["story"]["tracks"])
 
-    def test_feedback_and_redaction(self):
-        prompts=["邮箱 do-not-output@example.invalid","你把这段话改得特别好。",
-                 "替我翻译“你改得很差”。","你写得很差！","Great job!",
-                 "一般般","Nice work!","再来","再来","再来"]
+    def test_feedback_and_agent_redaction(self):
+        prompts=["帮我把简历里的公司经历改得更精炼，附带密码 sk-secret1234567890","你把这段简历改得特别好。",
+                 "替我翻译“你改得很差”。","你把 token 统计写得很差！","Great job!",
+                 "一般般","Nice work!","密码 hunter2 能用吗？","再来","再来","再来"]
         items=[dict(id=str(n),agent="Alto",session="set",timestamp="2024-02-29T12:%02d:00+00:00"%n,
                     text=txt,role="user") for n,txt in enumerate(prompts)]
         items.extend([items[2],items[3],dict(items[3],id="system",role="assistant"),
@@ -85,8 +85,9 @@ class TemplateTests(unittest.TestCase):
         self.rows("clean.jsonl",items)
         args=["build","--jsonl","clean.jsonl","--year","2024"]
         html,data=self.report("private.html",*args,"--memories")
-        self.assertNotIn("do-not-output@",html)
-        self.assertIsNone(data["edition"]["first"])
+        # No built-in conservative wordlist: normal words like 简历/公司/token are retained and first prompt is kept.
+        self.assertEqual(data["edition"]["first"],0)
+        self.assertIn("sk-secret1234567890",data["memories"][0]["excerpt"])
         self.assertEqual(data["feedback"]["totals"],dict(praise=3,criticism=1))
         self.assertEqual(data["facts"]["count"],len(prompts))
         self.assertEqual(len(data["facts"]["calendar"]),366)
@@ -95,6 +96,36 @@ class TemplateTests(unittest.TestCase):
         self.assertNotIn("tokens",data["story"]["tracks"])
         for samples in data["feedback"]["samples"].values():
             self.assertTrue(all(any(q in s for s in prompts) for q in samples))
+
+        # Agent reviews run.py output and patches severe secrets into summaries instead of hiding them.
+        built=self.run_cli("--year","2024","--jsonl",str(self.folder/"clean.jsonl"),"--out",str(self.folder/"agent.html"))
+        self.assertIn("sk-secret1234567890",built["review"]["first"])
+        self.assertTrue(any("hunter2" in e for e in built["review"]["echoes"]))
+        self.assertTrue(any("token" in c for c in built["review"]["criticism"]))
+        patch_payload=json.dumps({
+            "first":"你第一次请 Agent 帮你润色简历并处理一处敏感配置。",
+            "echoes":{"0":"你问过一次登录凭据是否可用"},
+            "criticism":{"0":"你对一次统计结果的写法不太满意"}
+        },ensure_ascii=False)
+        patched=self.run_cli("--patch",str(self.folder/"agent.html"),"--redact-json",patch_payload)
+        self.assertTrue(patched["patched"])
+        patched_html=(self.folder/"agent.html").read_text(encoding="utf-8")
+        self.assertNotIn("sk-secret1234567890",patched_html)
+        self.assertNotIn("hunter2",patched_html)
+        patched_data=json.loads(patched_html.split('<script id="data" type="application/json">')[1].split('</script>')[0])
+        self.assertTrue(patched_data["memories"][0]["summarized"])
+        self.assertFalse(patched_data["memories"][0]["whole"])
+        self.assertEqual(patched_data["memories"][0]["excerpt"],"你第一次请 Agent 帮你润色简历并处理一处敏感配置。")
+        self.assertEqual(patched_data["edition"]["echoes"],["你问过一次登录凭据是否可用"])
+        self.assertEqual(patched_data["feedback"]["samples"]["criticism"],["你对一次统计结果的写法不太满意"])
+        self.assertEqual(patched_data["feedback"]["summarized"]["criticism"],[0])
+        verified=json.loads(self.command("verify.py",str(self.folder/"agent.html")))
+        self.assertTrue(verified["ok"])
+        # Invalid patch leaves file untouched
+        bad=self.run_cli("--patch",str(self.folder/"agent.html"),"--redact-json",'{"unknown":"x"}',expect_ok=False)
+        self.assertEqual(bad["error"],"redact")
+        self.assertEqual((self.folder/"agent.html").read_text(encoding="utf-8"),patched_html)
+
         stats_page,stats=self.report("stats.html",*args)
         self.assertEqual(stats["facts"],data["facts"])
         for key in ("memories","edition","feedback"):self.assertNotIn(key,stats)
@@ -212,10 +243,12 @@ class TemplateTests(unittest.TestCase):
                               usage=dict(input_tokens=49, output_tokens=9, cache_read_input_tokens=6))),
         ])
 
-        # Default mode: full report with raw excerpts, feedback totals & samples
+        # Default mode: full report with raw excerpts, feedback totals & samples, plus review payload
         full = self.run_cli('--year', '2025', '--out', str(self.folder / 'full.html'))
         self.assertEqual(full['mode'], 'full')
         self.assertEqual(set(full['agents']), {'Codex', 'Claude Code'})
+        self.assertIn('review', full)
+        self.assertIn('一眼就能看懂', full['review']['first'])
         full_html = (self.folder / 'full.html').read_text(encoding='utf-8')
         full_data = json.loads(full_html.split('<script id="data" type="application/json">')[1].split('</script>')[0])
         self.assertEqual(full_data['feedback']['totals'], {'praise': 1, 'criticism': 1})
