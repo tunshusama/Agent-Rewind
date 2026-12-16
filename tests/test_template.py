@@ -212,21 +212,22 @@ class TemplateTests(unittest.TestCase):
                               usage=dict(input_tokens=49, output_tokens=9, cache_read_input_tokens=6))),
         ])
 
-        # Default summary mode: includes feedback counts, strips raw prompt quotes
-        summary = self.run_cli('--year', '2025', '--out', str(self.folder / 'summary.html'))
-        self.assertEqual(summary['mode'], 'summary')
-        self.assertEqual(set(summary['agents']), {'Codex', 'Claude Code'})
-        summary_html = (self.folder / 'summary.html').read_text(encoding='utf-8')
-        summary_data = json.loads(summary_html.split('<script id="data" type="application/json">')[1].split('</script>')[0])
-        self.assertEqual(summary_data['feedback']['totals'], {'praise': 1, 'criticism': 1})
-        self.assertEqual(summary_data['feedback']['samples'], {'praise': [], 'criticism': []})
-        self.assertEqual(summary_data['memories'], [])
-        self.assertNotIn('一眼就能看懂', summary_html)
-        self.assertNotIn('排版太丑了', summary_html)
+        # Default mode: full report with raw excerpts, feedback totals & samples
+        full = self.run_cli('--year', '2025', '--out', str(self.folder / 'full.html'))
+        self.assertEqual(full['mode'], 'full')
+        self.assertEqual(set(full['agents']), {'Codex', 'Claude Code'})
+        full_html = (self.folder / 'full.html').read_text(encoding='utf-8')
+        full_data = json.loads(full_html.split('<script id="data" type="application/json">')[1].split('</script>')[0])
+        self.assertEqual(full_data['feedback']['totals'], {'praise': 1, 'criticism': 1})
+        self.assertTrue(full_data['feedback']['samples']['praise'])
+        self.assertTrue(full_data['feedback']['samples']['criticism'])
+        self.assertEqual(len(full_data['memories']), 1)
+        self.assertIn('一眼就能看懂', full_html)
+        self.assertIn('排版太丑了', full_html)
 
-        # Memories mode: preserves excerpts
+        # Explicit --memories remains compatible with default full mode
         mem = self.run_cli('--year', '2025', '--memories', '--out', str(self.folder / 'mem.html'))
-        self.assertEqual(mem['mode'], 'memories')
+        self.assertEqual(mem['mode'], 'full')
         mem_html = (self.folder / 'mem.html').read_text(encoding='utf-8')
         self.assertIn('一眼就能看懂', mem_html)
 
@@ -237,6 +238,7 @@ class TemplateTests(unittest.TestCase):
         stats_data = json.loads(stats_html.split('<script id="data" type="application/json">')[1].split('</script>')[0])
         for key in ('memories', 'edition', 'feedback'):
             self.assertNotIn(key, stats_data)
+        self.assertNotIn('一眼就能看懂', stats_html)
 
         # Scoped --sources codex must not read claude
         scoped = self.run_cli('--year', '2025', '--sources', 'codex', '--out', str(self.folder / 'codex.html'))

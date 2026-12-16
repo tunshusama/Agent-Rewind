@@ -28,15 +28,15 @@ class CannotBuild(Exception):
 
 def options():
     parser = argparse.ArgumentParser(
-        description="Agent Rewind · 用本机数据制作并校验一份离线年报。默认保留项目摘要和反馈计数，不放对话摘录。",
+        description="Agent Rewind · 用本机数据制作并校验一份完整离线年报（默认含项目摘要、反馈统计与选中的原话短摘）。",
         allow_abbrev=False)
     parser.add_argument("--year", type=int, default=datetime.now().year, help="默认本机当前年份")
     parser.add_argument("--sources", help="只读指定来源，逗号分隔。来源标识见 rewind.py list")
     parser.add_argument("--jsonl", type=Path, nargs="+", help="只读指定的通用 JSONL")
     parser.add_argument("--chatgpt", type=Path, nargs="+", help="只读指定的 ChatGPT 对话导出 JSON")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--memories", action="store_true", help="用户允许在私人 HTML 中保留选中的短摘时使用")
-    mode.add_argument("--stats", action="store_true", help="仅统计和常用短句，跳过项目摘要与反馈分析")
+    mode.add_argument("--memories", action="store_true", help="完整版（默认行为，保留项目摘要与选中的原话短摘）")
+    mode.add_argument("--stats", action="store_true", help="纯统计版，跳过项目摘要、反馈分析与原话短摘")
     mode.add_argument("--demo", action="store_true", help="只使用内置虚构数据，不读本机历史")
     parser.add_argument("--out", type=Path, help="仓库外的新 .html 文件，默认保存在主目录的 Agent Rewind 文件夹")
     return parser.parse_args()
@@ -47,7 +47,7 @@ def destination(args):
         folder = Path.home() / "Agent Rewind"
         if folder.resolve().is_relative_to(ROOT):
             folder = Path.home() / "Agent Rewind Reports"
-        kind = "Demo" if args.demo else "Private" if args.memories else "Stats" if args.stats else "Review"
+        kind = "Demo" if args.demo else "Stats" if args.stats else "Private"
         name = f"Agent-Rewind-{args.year}-{kind}-{datetime.now():%m%d-%H%M%S-%f}.html"
         path = folder / name
     else:
@@ -57,18 +57,6 @@ def destination(args):
     if path.is_symlink() or path.exists():
         raise CannotBuild("output", "输出路径已被占用，请换一个新文件名。")
     return path
-
-
-def summaries(edition):
-    # Build an allowlist, so a new field added to the selector never leaks into this mode.
-    books = [{k: b[k] for k in ("glyph", "tab", "title", "summary")}
-             for b in edition.get("notebooks", [])]
-    result = dict(first=None, notebooks=books, echoes=[], synopses=[])
-    feedback = edition.get("feedback")
-    if feedback:
-        result["feedback"] = {k: feedback[k] for k in ("snapshot", "count", "totals", "asOf")}
-        result["feedback"]["samples"] = {"praise": [], "criticism": []}
-    return result
 
 
 def read_report(args):
@@ -107,8 +95,6 @@ def read_report(args):
     for key in sorted(selected or set()):
         if key not in facts["agents"]:
             warnings.setdefault(key, {})["no_records"] = True
-    if not args.memories and not args.stats:
-        quotes, edition = [], summaries(edition)
     return facts, quotes, edition, warnings
 
 
@@ -128,7 +114,7 @@ def run(args):
     except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
         page.unlink(missing_ok=True)
         raise CannotBuild("verification", "年报写入后的校验未通过，请勿交付。") from exc
-    mode = "demo" if args.demo else "memories" if args.memories else "stats" if args.stats else "summary"
+    mode = "demo" if args.demo else "stats" if args.stats else "full"
     return dict(ok=True, verified=True, mode=mode, year=args.year, path=str(page),
                 inputs=facts["count"], days=facts["days"], sources=report["sources"],
                 agents=[facts["agents"][key]["name"] for key in facts["agents"]],
