@@ -194,7 +194,8 @@ class TemplateTests(unittest.TestCase):
         if expect_ok:
             self.assertEqual(result.returncode, 0, result.stdout.decode('utf-8', 'replace'))
             self.assertTrue(payload['ok'])
-            self.assertTrue(payload['verified'])
+            if payload.get('mode') != 'candidates':
+                self.assertTrue(payload['verified'])
         else:
             self.assertEqual(result.returncode, 2)
             self.assertFalse(payload['ok'])
@@ -357,6 +358,63 @@ class TemplateTests(unittest.TestCase):
         data = json.loads(html_text.split('<script id="data" type="application/json">')[1].split('</script>')[0])
         self.assertNotIn('summarized', data['feedback'])
         self.assertEqual(data['edition']['notebooks'][0]['title'], '日志统计图表')
+
+    def test_dynamic_catchphrase_topics_and_llm_echoes_notebooks(self):
+        # Non-whitelist catchphrase ("再来一版") wins; slash commands and pure digits are ignored;
+        # new 生活规划 topic matches; echoes starts at 0 and can be populated from 0 via --patch.
+        rows = [
+            dict(id='1', agent='Codex', session='s1', timestamp='2025-02-01T10:00:00+00:00',
+                 project='/Users/alice/private-work/travel-planner', text='帮我做一份周末旅行攻略和食谱清单。', role='user'),
+            dict(id='2', agent='Codex', session='s1', timestamp='2025-02-02T10:00:00+00:00',
+                 project='/Users/alice/private-work/travel-planner', text='顺便再安排一下这周的健身计划。', role='user'),
+            dict(id='3', agent='Codex', session='s1', timestamp='2025-02-03T10:00:00+00:00',
+                 project='/Users/alice/private-work/travel-planner', text='这版节奏刚刚好，先这样定稿。', role='user'),
+        ]
+        # 5x slash command & 5x bare digit (must NOT win catchphrase)
+        for i in range(5):
+            rows.append(dict(id=f'cmd{i}', agent='Codex', session='s2', timestamp=f'2025-02-04T10:0{i}:00+00:00',
+                             text='/compact', role='user'))
+            rows.append(dict(id=f'num{i}', agent='Codex', session='s2', timestamp=f'2025-02-04T10:1{i}:00+00:00',
+                             text='1', role='user'))
+        # 4x custom catchphrase outside old 22-word whitelist + 2x runner-up
+        for i in range(4):
+            rows.append(dict(id=f'cp{i}', agent='Codex', session='s3', timestamp=f'2025-02-05T10:0{i}:00+00:00',
+                             text='再来一版！', role='user'))
+        for i in range(2):
+            rows.append(dict(id=f'ru{i}', agent='Codex', session='s3', timestamp=f'2025-02-05T10:1{i}:00+00:00',
+                             text='冲', role='user'))
+        self.rows('dyn.jsonl', rows)
+
+        out = self.folder / 'dyn.html'
+        meta = self.run_cli('--year', '2025', '--jsonl', str(self.folder / 'dyn.jsonl'), '--out', str(out))
+        self.assertEqual(meta['mode'], 'full')
+        html = out.read_text(encoding='utf-8')
+        data = json.loads(html.split('<script id="data" type="application/json">')[1].split('</script>')[0])
+        self.assertEqual(data['story']['refs']['phrase'], '再来一版')
+        self.assertEqual(data['story']['refs']['times'], 4)
+        self.assertIn('冲', data['facts']['phrases'])
+        self.assertNotIn('/compact', data['facts']['phrases'])
+        self.assertNotIn('1', data['facts']['phrases'])
+        self.assertIn('生活规划', data['facts']['topics'])
+        # Regex found 0 echoes & <3 notebooks -> needs_llm signals both
+        self.assertIn('notebooks', meta['needs_llm'])
+        self.assertIn('echoes', meta['needs_llm'])
+        self.assertEqual(meta['needs_llm']['echoes']['found'], 0)
+
+        # --candidates returns workspace basenames only (no full path) + short_lines
+        cand = self.run_cli('--candidates', '--year', '2025', '--jsonl', str(self.folder / 'dyn.jsonl'))
+        self.assertEqual(cand['workspaces'][0]['folder'], 'travel-planner')
+        self.assertNotIn('/Users/alice', json.dumps(cand, ensure_ascii=False))
+        self.assertTrue(any('先这样定稿' in s for s in cand['short_lines']))
+
+        # --patch populates echoes from 0 and refines notebooks cleanly
+        patch = json.dumps({
+            'echoes': ['这版节奏刚刚好，先这样定稿', '周末旅行攻略和食谱清单'],
+            'notebooks': [{'tab': '旅行', 'title': '旅行与健身规划', 'summary': '一起整理了周末出行攻略、食谱与健身计划。', 'glyph': 'check'}],
+        }, ensure_ascii=False)
+        patched = self.run_cli('--patch', str(out), '--patch-json', patch)
+        self.assertTrue(patched['patched'] and patched['verified'])
+        self.assertEqual(patched['review']['echoes'], ['这版节奏刚刚好，先这样定稿', '周末旅行攻略和食谱清单'])
 
 
 if __name__ == '__main__':

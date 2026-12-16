@@ -53,7 +53,7 @@ def options():
     mode.add_argument("--memories", action="store_true", help="完整版（默认行为，保留项目摘要与原话短摘）")
     mode.add_argument("--stats", action="store_true", help="纯统计版，跳过项目摘要、反馈分析与原话短摘")
     mode.add_argument("--demo", action="store_true", help="只使用内置虚构数据，不读本机历史")
-    mode.add_argument("--candidates", action="store_true", help="输出本年度精简短消息候选（不落盘），供 Agent 用语言模型补全夸奖/吐槽")
+    mode.add_argument("--candidates", action="store_true", help="输出本年度精简短消息、项目目录与短句候选（不落盘），供 Agent 补全反馈、项目与水面短句")
     parser.add_argument("--limit", type=int, default=240, help="配合 --candidates 使用的最大候选条数，默认 240")
     parser.add_argument("--out", type=Path, help="仓库外的新 .html 文件，默认保存在主目录的 Agent Rewind 文件夹")
     parser.add_argument("--patch", type=Path, help="就地更新已生成年报中的摘要或反馈并重新校验")
@@ -96,19 +96,36 @@ def extract_review(data):
 
 
 def check_needs_llm(data):
+    needs = {}
     fb = data.get("feedback") or {}
     samples = fb.get("samples") or {}
     totals = fb.get("totals") or {}
     praise_n = len(samples.get("praise") or [])
     crit_n = len(samples.get("criticism") or [])
     if praise_n < 3 or crit_n < 3:
-        return dict(feedback=dict(
+        needs["feedback"] = dict(
             praise_samples=praise_n,
             criticism_samples=crit_n,
             praise_total=totals.get("praise", 0),
             criticism_total=totals.get("criticism", 0),
-        ))
-    return {}
+        )
+    ed = data.get("edition") or {}
+    books = ed.get("notebooks") or []
+    ws_count = (data.get("facts") or {}).get("projects", 0)
+    if len(books) < 3 or ws_count >= 2:
+        needs["notebooks"] = dict(
+            found=len(books),
+            titles=[b["title"] for b in books],
+            workspace_count=ws_count,
+        )
+    tracks = (data.get("story") or {}).get("tracks") or []
+    echoes = ed.get("echoes") or []
+    if "phrase" in tracks and len(echoes) < 4:
+        needs["echoes"] = dict(
+            found=len(echoes),
+            phrase=(data.get("story") or {}).get("refs", {}).get("phrase"),
+        )
+    return needs
 
 
 def read_embedded(path):
@@ -186,14 +203,18 @@ def patch_report(args):
         edition["synopses"][0] = text
 
     if "echoes" in edits:
-        edition = data.get("edition") or {}
+        tracks = (data.get("story") or {}).get("tracks") or []
+        if "phrase" not in tracks:
+            raise CannotBuild("redact", "该年报不包含年度口头禅章节，无需设置水面短句。")
+        data.setdefault("memories", [])
+        edition = data.setdefault("edition", dict(first=None, notebooks=[], echoes=[], synopses=[]))
         current = edition.get("echoes") or []
-        if not current:
-            raise CannotBuild("redact", "该年报不包含可替换的水面短句。")
-        updated, _ = apply_list_patch(current, edits["echoes"], 2, 24, "水面短句摘要", 4)
+        if isinstance(edits["echoes"], dict) and not current:
+            raise CannotBuild("redact", "当前没有可按索引替换的水面短句，请直接传入列表。")
+        updated, _ = apply_list_patch(current, edits["echoes"], 2, 24, "水面短句", 4)
         phrase = data.get("story", {}).get("refs", {}).get("phrase")
         if phrase and phrase in updated:
-            raise CannotBuild("redact", "水面短句摘要不能与年度口头禅相同。")
+            raise CannotBuild("redact", "水面短句不能与年度口头禅相同。")
         edition["echoes"] = updated
 
     if "feedback" in edits:
@@ -354,8 +375,20 @@ def collect_candidates(args):
     seen = set()
     priority = []
     general = []
+    short_lines = []
+    ws_stats = {}
     for ev in entries:
         raw = keep.get(id(ev))
+        folder = reader.workspace.get((ev[1], ev[2]))
+        if folder:
+            base = Path(folder).name or folder
+            info = ws_stats.setdefault(base, dict(days=set(), inputs=0, samples=[]))
+            info["days"].add(ev[0].date())
+            info["inputs"] += 1
+            if raw and len(info["samples"]) < 4:
+                snippet = re.sub(r"\s+", " ", sanitize(raw)).strip()[:100]
+                if len(snippet) >= 4 and snippet not in info["samples"]:
+                    info["samples"].append(snippet)
         if not raw:
             continue
         text = re.sub(r"\s+", " ", sanitize(raw)).strip()
@@ -367,6 +400,8 @@ def collect_candidates(args):
         if not sig or sig in seen:
             continue
         seen.add(sig)
+        if 4 <= len(text) <= 22:
+            short_lines.append(text)
         line = f"{ev[0].strftime('%Y-%m-%d')} {all_names.get(ev[1], ev[1])}: {text}"
         if ATTITUDE_CUE.search(text):
             priority.append(line)
@@ -382,8 +417,13 @@ def collect_candidates(args):
     chosen = pick_evenly(priority, limit)
     if len(chosen) < limit and general:
         chosen.extend(pick_evenly(general, limit - len(chosen)))
+    workspaces = [
+        dict(folder=name, days=len(info["days"]), inputs=info["inputs"], samples=info["samples"])
+        for name, info in sorted(ws_stats.items(), key=lambda kv: (-len(kv[1]["days"]), -kv[1]["inputs"], kv[0]))[:10]
+    ]
     return dict(ok=True, mode="candidates", year=args.year, total_inputs=len(entries),
-                attitude_matches=len(priority), returned=len(chosen), candidates=chosen)
+                attitude_matches=len(priority), returned=len(chosen), candidates=chosen,
+                workspaces=workspaces, short_lines=pick_evenly(short_lines, 40))
 
 
 def read_report(args):

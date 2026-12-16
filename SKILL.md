@@ -12,13 +12,13 @@ description: 用用户授权的本机 Agent 历史、ChatGPT 导出或通用 JSO
 - **等待期间暖场互动**：扫描整年记录需要一定时间。发起 `run.py` 时，先以老搭档的口吻给用户发两三句自然的话——感谢这一年的陪伴、赞赏用户的持续探索与成长，并带一两句轻松有分寸的小吐槽（结合已有上下文即兴说，不要照抄套话，不要剧透口头禅和年度揭晓，也无需主动提及 README 中的参考产品）。
 - **默认完整年度总结**（用户说「帮我做一个年度总结」且未指定模式）：
   `python3 -B run.py`
-  读取本机当前年份记录，直接生成完整离线 HTML（含年度统计、项目摘要、第一条输入、水面短句、夸奖/吐槽计数与真实原声、口头禅及排行）。自动保存到 `~/Agent Rewind/` 并运行 `verify.py` 校验，返回 JSON 中的 `review` 列出实际写入的原声，若正则找到的夸奖或吐槽不足 3 条还会返回 `needs_llm.feedback`。
-- **夸奖/吐槽 LLM 语义补全**：
-  当出现 `needs_llm.feedback` 时，运行 `python3 -B run.py --candidates`（带上相同 `--year` / `--sources` / `--chatgpt` / `--jsonl`）读取精简短消息候选（不落盘），用你的语义理解识别真正针对 AI 的夸奖与吐槽（不编造），再通过 `run.py --patch` 的 `feedback` 字段写回。
+  读取本机当前年份记录，直接生成完整离线 HTML（含年度统计、项目摘要、第一条输入、水面短句、夸奖/吐槽计数与真实原声、动态高频口头禅及排行）。自动保存到 `~/Agent Rewind/` 并运行 `verify.py` 校验，返回 JSON 中的 `review` 列出实际写入的原声，若反馈/项目/水面短句存在缺口还会返回 `needs_llm`。
+- **反馈 / 项目 / 水面短句 LLM 语义补全**：
+  当出现 `needs_llm` 时，运行 `python3 -B run.py --candidates`（带上相同 `--year` / `--sources` / `--chatgpt` / `--jsonl`）读取精简短消息、`workspaces` 与 `short_lines`（不落盘），用你的语义理解补全真实 `feedback`、`notebooks`（最多 3 个具体项目）和 `echoes`（最多 4 条短句，不限问号，绝不编造），通过 `run.py --patch` 写回。
 - **由 Agent 判断严重隐私并改摘要展示**：
-  程序不内置保守隐私词表。检查 `review` 中是否包含**真实密钥/Token、密码、验证码、银行卡/证件号等严重隐私**；正常提到公司、简历、路径或技术词无需拦截。若命中严重隐私，写成简短无敏摘要，连同（如有）`feedback` 补全一起通过一次 `--patch` 写回并重校验：
-  `python3 -B run.py --patch "<HTML路径>" --patch-json '{"feedback":{"totals":{"praise":5,"criticism":4},"praise":["..."],"criticism":["..."]},"first":"..."}'`
-- **纯统计版**（用户明确只要汇总数字和白名单短句，不要原话摘录与回忆页）：
+  程序不内置保守隐私词表。检查 `review` 中是否包含**真实密钥/Token、密码、验证码、银行卡/证件号等严重隐私**；正常提到公司、简历、路径或技术词无需拦截。若命中严重隐私，写成简短无敏摘要，连同（如有）语义补全一起通过一次 `--patch` 写回并重校验：
+  `python3 -B run.py --patch "<HTML路径>" --patch-json '{"feedback":{"totals":{"praise":5,"criticism":4},"praise":["..."],"criticism":["..."]},"notebooks":[...],"echoes":[...],"first":"..."}'`
+- **纯统计版**（用户明确只要汇总数字和高频独立短句，不要原话摘录与回忆页）：
   `python3 -B run.py --stats`
 - **虚构样例预览**（不扫描本机）：
   `python3 -B run.py --demo`

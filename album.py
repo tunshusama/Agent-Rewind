@@ -13,24 +13,46 @@ from sources import Reader, SOURCES, platform_data
 
 CODING = {"codex", "agy", "kimi", "claude", "cursor", "deepseek", "copilot", "gemini", "opencode"}
 TOPICS = [
-    ("视频创作", r"逐字稿|口播|分镜|录屏|短视频|视频|剪辑|封面|字幕|配音|脚本创作|remotion|ffmpeg"),
-    ("学习备考", r"复习|试卷|课件|考试|考前|作业|笔记本上|lecture\b|考试题|样卷|教材|题目|知识点|cheat.?sheet"),
-    ("界面设计", r"前端|配色|视觉|交互|动效|原型|网页|布局|界面|排版|字体|像素|图标|figma|\bUI\b|dashboard"),
-    ("编程调试", r"写代码|代码|报错|编译|后端|修复|接口|部署|脚本|\bapi\b|\bbug\b|\bgit\b|\bpython\b|终端|调试"),
-    ("数据分析", r"分析数据|数据集|统计|图表|表格|看板|指标|数据库|回归|聚类|excel|xlsx|\bsql\b|\bcsv\b"),
-    ("产品与增长", r"需求文档|产品经理|竞品|用户反馈|留存|涨粉|运营|投放|选题|用户画像|转化率|增长策略|\bseo\b|\bprd\b"),
-    ("智能体", r"智能体|大模型|微调|上下文|记忆库|共享记忆|工作流|评测|自动化|agents?\b|skills?\b|harness|\bmcp\b"),
-    ("写作表达", r"改稿|稿子|润色|公众号|推文|文案|博客|文章|小说|写作|改写|长文|翻译"),
-    ("语言学习", r"西班牙语|西语|英语口语|学英语|跟读|shadowing|词汇|背单词|外语"),
-    ("游戏制作", r"游戏|闯关|跑酷|通关|关卡|小游戏|贪吃蛇|消消乐"),
-    ("办公整理", r"文件夹|下载目录|整理文件|归档|会议纪要|简历|幻灯片|演示文稿|\bpptx?\b|日程|邮件"),
-    ("研究阅读", r"论文|研究报告|调研|文献|阅读材料|白皮书|研报|arxiv|paper\b"),
+    ("视频创作", r"逐字稿|口播|分镜|录屏|短视频|视频|剪辑|剪映|封面|字幕|配音|配乐|转场|播客|音频|脚本创作|remotion|ffmpeg|podcast|youtube|bilibili|premiere|davinci|video|subtitle|footage|thumbnail"),
+    ("学习备考", r"复习|试卷|课件|讲义|考试|考前|刷题|错题|作业|课程|笔记本上|考试题|样卷|教材|题目|知识点|cheat.?sheet|lecture\b|exam\b|homework|quiz|course|syllabus|study|flashcard"),
+    ("界面设计", r"前端|配色|视觉|交互|动效|原型|网页|布局|界面|排版|字体|像素|图标|样式|响应式|暗色模式|组件|弹窗|卡片|海报|figma|\bUI\b|\bUX\b|css\b|html\b|react\b|vue\b|tailwind|dashboard|design|layout|wireframe|prototype"),
+    ("编程调试", r"写代码|代码|报错|编译|后端|修复|接口|部署|脚本|重构|函数|依赖|环境|容器|单测|测试|算法|数据结构|\bapi\b|\bbug\b|\bgit\b|\bpython\b|终端|调试|debug|refactor|error|docker|linux|shell|bash|typescript|javascript|rust\b|golang|swift|xcode|code|deploy|script"),
+    ("数据分析", r"分析数据|数据集|统计|图表|表格|透视表|清洗|可视化|看板|指标|数据库|回归|聚类|漏斗|相关性|概率|机器学习|特征|excel|xlsx|\bsql\b|\bcsv\b|pandas|numpy|matplotlib|jupyter|dataset|chart|analytics|metrics|regression|clustering|spreadsheet"),
+    ("产品与增长", r"需求文档|产品经理|竞品|用户反馈|用户访谈|需求评审|商业模式|定价|获客|留存|复购|涨粉|运营|投放|选题|用户画像|转化率|增长策略|路线图|埋点|\bseo\b|\bprd\b|roadmap|growth|retention|funnel|pricing|competitor|product"),
+    ("智能体", r"智能体|大模型|微调|上下文|提示词|记忆库|共享记忆|知识库|向量|检索|工作流|多智能体|工具调用|沙箱|评测|自动化|agents?\b|skills?\b|harness|\bmcp\b|prompt|llm\b|rag\b|embedding|fine.?tun|workflow|automation|subagent"),
+    ("写作表达", r"改稿|稿子|润色|公众号|推文|文案|博客|文章|小说|写作|改写|长文|翻译|标题|大纲|开场白|演讲稿|周报|复盘|总结|书评|影评|小红书|知乎|draft|rewrite|polish|copywriting|essay|blog|article|translate|summary"),
+    ("语言学习", r"西班牙语|西语|英语口语|学英语|日语|法语|德语|韩语|跟读|shadowing|词汇|背单词|单词|语法|听力|口语|发音|例句|外语|雅思|托福|spanish|english|japanese|grammar|vocabulary|pronunciation|speaking"),
+    ("游戏制作", r"游戏|闯关|跑酷|通关|关卡|小游戏|贪吃蛇|消消乐|玩法|数值|剧情|角色|unity|godot|unreal|pygame|gameplay|level design|\bgame\b"),
+    ("办公整理", r"文件夹|下载目录|整理文件|归档|会议纪要|简历|求职|面试|幻灯片|演示文稿|\bpptx?\b|\bpdf\b|\bdocx?\b|日程|待办|清单|报销|合同|审批|邮件|resume|calendar|meeting|todo|email"),
+    ("研究阅读", r"论文|研究报告|调研|文献|阅读材料|白皮书|研报|文献综述|实验|假设|精读|学术|arxiv|paper\b|research|thesis|literature|citation|preprint|benchmark|whitepaper"),
+    ("生活规划", r"旅行|攻略|行程|食谱|做菜|菜谱|健身|跑步|减脂|睡眠|预算|理财|购物|租房|装修|电影|音乐|读书|书单|travel|itinerary|recipe|workout|budget|fitness"),
 ]
 PATTERNS = [(title, re.compile(expr, re.I)) for title, expr in TOPICS]
 PHRASES = ["继续", "没懂", "好的", "可以", "好", "不对", "再来", "然后呢", "为什么", "开始",
            "试试", "确认", "再试一次", "对的", "直接做", "重试", "可以的", "嗯", "ok", "yes", "go", "continue"]
 SAYINGS = ["帮我", "我觉得", "能不能", "你觉得", "你看看", "看一下", "为什么", "直接", "怎么", "不要", "能否", "试一下", "我想要"]
-STOPWORDS = re.compile(r"[\s，。,.！？!?、~～:：]+")
+EDGE_PUNCT = re.compile(r"^[\s，。,.！？!?、~～:：…\"'「」『』()（）]+|[\s，。,.！？!?、~～:：…\"'「」『』()（）]+$")
+PHRASE_JUNK = re.compile(r"[/\\@#<>{}\[\]`$|=:*]|(?:https?|file):|(?:sk-|ghp_|eyJ)[a-z0-9_-]{6,}", re.I)
+
+
+def extract_phrase(text):
+    """Extract a short standalone catchphrase without limiting to a fixed word list."""
+    if not text or "\n" in text or len(text) > 28:
+        return ""
+    raw = text.strip()
+    if not raw or raw[0] in "/\\@#-$":
+        return ""
+    if PHRASE_JUNK.search(raw):
+        return ""
+    norm = re.sub(r"\s+", " ", EDGE_PUNCT.sub("", raw)).strip().lower()
+    if not norm or norm.isdigit():
+        return ""
+    if not re.search(r"[a-z\u3400-\u9fff]", norm):
+        return ""
+    if norm.isascii() and len(norm) < 2:
+        return ""
+    width = sum(1.0 if ord(c) > 255 else 0.59 for c in norm)
+    return norm if width <= 8.5 else ""
 
 
 def fmt_date(value):
@@ -134,11 +156,11 @@ class Album:
         clean = re.sub(r"[\x60]{3}.*?[\x60]{3}|https?://\S+|(?:/Users/|/home/)\S+", " ", text, flags=re.S)[:480]
         clean = re.sub(r"(?s)<(?:meta|system|context)>.*?</(?:meta|system|context)>", " ", clean).strip()
         labels = tuple(label for label, pattern in PATTERNS if pattern.search(clean))
-        phrase = STOPWORDS.sub("", text).lower() if len(text) < 48 else ""
+        phrase = extract_phrase(text)
         sayings = tuple(saying for saying in SAYINGS if len(text) < 300 and saying in text)
         marker = hashlib.blake2s(text[:40].encode("utf8", errors="replace"), digest_size=12).digest() if len(text) >= 80 else None
         detail = next((word for word in ("封面","剪辑","逐字稿","视频","论文","考试","课件","界面","排版","调试","统计","翻译") if word in clean), "")
-        self.events.append((moment, key, room, labels, marker, phrase if phrase in PHRASES else "", sayings, detail, len(text)))
+        self.events.append((moment, key, room, labels, marker, phrase, sayings, detail, len(text)))
         self.latest[key, room] = id(self.events[-1])
         return None
 
@@ -236,8 +258,8 @@ class Album:
             favoriteCount=counts[0] if counts else 0,
             workBars=[len(value) for value in project_rows[:32]],
             longSessions=len(long), longTurns=sum(long), longest=max(rooms.values()),
-            phrases=dict(phrases.most_common(6)), sayings=dict(common.most_common(6)),
-            phraseAgents={label:dict(phrase_sources[label]) for label, _ in phrases.most_common(6)},
+            phrases=dict((label, n) for label, n in phrases.most_common(6) if n >= 2), sayings=dict(common.most_common(6)),
+            phraseAgents={label:dict(phrase_sources[label]) for label, n in phrases.most_common(6) if n >= 2},
             audit=audit, sourceNames={key:SOURCES[key] for key in audit if key in SOURCES},
         )
         if entries:
