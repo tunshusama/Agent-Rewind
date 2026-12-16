@@ -287,6 +287,77 @@ class TemplateTests(unittest.TestCase):
                               '--out', str(self.folder / 'custom.html'))
         self.assertEqual(custom['agents'], ['Alto'])
 
+    def test_zstd_pure_python_and_llm_feedback(self):
+        # Real level-6 zstd frame containing a Codex session with colloquial praise/criticism missed by regex.
+        zst_b64 = (
+            'KLUv/WTxAo0OAKaXW0Agi7gNGHFldwCEAGSbDvZQ/voGu9B4JtrFyaoy725vc2C1YPPf70jsr3R3189MCAODEIDF'
+            '+uhUfaFKVwAIK+BWRQBJAE0AFEsz5UC2YbLsdhVXeJJxgrjFDHVFDasYCMxKeUnpIOVlqS5ZCbCqSUVOLJa0LMUy'
+            'frrlSD1ELD+dXN0wfhypK76FyDETHQanCpPeqNgXSrzBhAYhhRamvvHZGgrb8+2OkI7U9RcM46fzPu4umM7MvYGv'
+            'ALBMsr1gXqs0ZwSfuZpN7nZZ4nmRQL2WUulrAZ3ltpjp7mOuWvw3Ug/ardnf2U3uC9SNRkS04ZpQ2IGgKT57gUd3'
+            'IKE1cHrGhFPEBbcA6iEYGgS3KSQcgU6d0kiGxo5A4qCO/iHxiAseEs+LG40IxwP9ccBQ6PFpDQydQRSCH11EscGP'
+            'binY4NEiDHpiFH4k/nG4hal3SiMSoxDEozkqaI+ELS3PUsldldXUfkCGSSsAdUU8cyUgUKJxyqwDGRJOaEMKpFuV'
+            'DstCILnUpOvTZc4RtNeGG2J7s8YCdAxCNBFepxgDuFVj03Yz0/Jo6dAFsJdObjEj08kFW5KWsA3vpMiBvzBUIpiM'
+            'Mfr0mxma/RptDFiUDOfzs8Q='
+        )
+        zst_path = self.folder / '.codex/sessions/2025/04/12/session.jsonl.zst'
+        zst_path.parent.mkdir(parents=True, exist_ok=True)
+        zst_path.write_bytes(base64.b64decode(zst_b64))
+
+        # Force pure-Python fallback (disable C zstandard and zstd CLI via sitecustomize-free import hook + empty PATH).
+        probe = (
+            'import builtins, sys; '
+            'real_import = builtins.__import__; '
+            'builtins.__import__ = lambda name, *a, **kw: (_ for _ in ()).throw(ImportError(name)) '
+            'if name in ("compression", "compression.zstd", "zstandard", "pyzstd") else real_import(name, *a, **kw); '
+            'sys.path.insert(0, sys.argv[1]); '
+            'import run; sys.argv = ["run.py"] + sys.argv[2:]; raise SystemExit(run.main())'
+        )
+        bare_env = dict(self.env, PATH='')
+        out_html = self.folder / 'zst_codex.html'
+        res = subprocess.run([sys.executable, '-B', '-c', probe, str(ROOT), '--year', '2025', '--sources', 'codex',
+                              '--out', str(out_html)], cwd=self.folder, capture_output=True, env=bare_env)
+        self.assertEqual(res.returncode, 0, res.stdout.decode('utf-8', 'replace') + res.stderr.decode('utf-8', 'replace'))
+        meta = json.loads(res.stdout.decode('utf-8'))
+        self.assertTrue(meta['ok'] and meta['verified'])
+        self.assertEqual(meta['agents'], ['Codex'])
+        self.assertEqual(meta['inputs'], 3)
+        self.assertEqual(meta['warnings'], {})
+        # Regex misses colloquial praise/criticism -> needs_llm.feedback is signaled
+        self.assertIn('needs_llm', meta)
+        self.assertEqual(meta['needs_llm']['feedback']['praise_samples'], 0)
+        self.assertEqual(meta['needs_llm']['feedback']['criticism_samples'], 0)
+
+        # Agent fetches compact candidates without touching disk
+        cand_res = subprocess.run([sys.executable, '-B', '-c', probe, str(ROOT), '--candidates', '--year', '2025',
+                                   '--sources', 'codex'], cwd=self.folder, capture_output=True, env=bare_env)
+        self.assertEqual(cand_res.returncode, 0, cand_res.stdout.decode('utf-8', 'replace'))
+        cand = json.loads(cand_res.stdout.decode('utf-8'))
+        self.assertTrue(cand['ok'] and cand['mode'] == 'candidates')
+        joined = '\n'.join(cand['candidates'])
+        self.assertIn('救大命了，这版终于对味了', joined)
+        self.assertIn('越改越乱了，回到上一版吧', joined)
+
+        # Agent patches LLM-discovered verbatim feedback + project summary into the HTML
+        patch_json = json.dumps({
+            'feedback': {
+                'totals': {'praise': 1, 'criticism': 1},
+                'praise': ['救大命了，这版终于对味了！'],
+                'criticism': ['越改越乱了，回到上一版吧。'],
+            },
+            'notebooks': [
+                {'tab': '图表', 'title': '日志统计图表', 'summary': '一起核对压缩日志统计，并调整图表配色。', 'glyph': 'check'}
+            ],
+        }, ensure_ascii=False)
+        patched = self.run_cli('--patch', str(out_html), '--patch-json', patch_json)
+        self.assertTrue(patched['patched'] and patched['verified'])
+        self.assertEqual(patched['chapters'], meta['chapters'] + 2)
+        self.assertEqual(patched['review']['praise'], ['救大命了，这版终于对味了！'])
+        self.assertEqual(patched['review']['criticism'], ['越改越乱了，回到上一版吧。'])
+        html_text = out_html.read_text(encoding='utf-8')
+        data = json.loads(html_text.split('<script id="data" type="application/json">')[1].split('</script>')[0])
+        self.assertNotIn('summarized', data['feedback'])
+        self.assertEqual(data['edition']['notebooks'][0]['title'], '日志统计图表')
+
 
 if __name__ == '__main__':
     unittest.main()

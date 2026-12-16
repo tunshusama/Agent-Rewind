@@ -12,14 +12,25 @@ import time
 if sys.version_info < (3, 9):
     raise SystemExit("Agent Rewind requires Python 3.9+")
 
+from album import Album, PHRASES, session_flags
 from narrative import sanitize
-from portable import gather
+from portable import gather, read_portable
 from rewind import demo, dump, selected_sources
+from sources import Reader, SOURCES, platform_data
 from story import compile_overlay, render
 from verify import check
 
 ROOT = Path(__file__).resolve().parent
 DATA_TAG = re.compile(r'(<script id="data" type="application/json">)(.*?)(</script>)', re.S)
+ATTITUDE_CUE = re.compile(
+    r"[!！]|你|这版|这个|效果|结果|满意|喜欢|不错|挺好|很好|真好|绝了|神了|牛|赞|救命|救大命|厉害|棒|爱了|"
+    r"通了|明白|清晰|清楚|到位|惊艳|靠谱|给力|感谢|谢谢|辛苦|完美|舒服|顺滑|好用|对味|一步到位|"
+    r"乱|错|丑|差|慢|卡|傻|蠢|坑|崩|烦|晕|无语|离谱|不行|不对|重来|算了|别|怎么又|没用|胡说|瞎|漏|忘了|失望|敷衍|难看|废|"
+    r"\b(?:nice|good|great|love|awesome|perfect|thanks|thank|helpful|amazing|brilliant|nailed|clean|solid|"
+    r"wrong|bad|ugly|broken|worse|horrible|awful|terrible|stupid|useless|missed|forgot|ignored|hallucinat|mess)\b",
+    re.I,
+)
+PHRASE_SET = {p.lower() for p in PHRASES}
 
 
 class CannotBuild(Exception):
@@ -32,7 +43,7 @@ class CannotBuild(Exception):
 
 def options():
     parser = argparse.ArgumentParser(
-        description="Agent Rewind · 用本机数据制作并校验一份完整离线年报，并支持按 Agent 审查结果将严重隐私条目替换为摘要。",
+        description="Agent Rewind · 用本机数据制作并校验一份完整离线年报，支持 Agent 语义补全反馈与严重隐私摘要替换。",
         allow_abbrev=False)
     parser.add_argument("--year", type=int, default=datetime.now().year, help="默认本机当前年份")
     parser.add_argument("--sources", help="只读指定来源，逗号分隔。来源标识见 rewind.py list")
@@ -42,11 +53,13 @@ def options():
     mode.add_argument("--memories", action="store_true", help="完整版（默认行为，保留项目摘要与原话短摘）")
     mode.add_argument("--stats", action="store_true", help="纯统计版，跳过项目摘要、反馈分析与原话短摘")
     mode.add_argument("--demo", action="store_true", help="只使用内置虚构数据，不读本机历史")
+    mode.add_argument("--candidates", action="store_true", help="输出本年度精简短消息候选（不落盘），供 Agent 用语言模型补全夸奖/吐槽")
+    parser.add_argument("--limit", type=int, default=240, help="配合 --candidates 使用的最大候选条数，默认 240")
     parser.add_argument("--out", type=Path, help="仓库外的新 .html 文件，默认保存在主目录的 Agent Rewind 文件夹")
-    parser.add_argument("--patch", type=Path, help="就地替换已生成年报中的严重隐私条目为摘要并重新校验")
+    parser.add_argument("--patch", type=Path, help="就地更新已生成年报中的摘要或反馈并重新校验")
     redact = parser.add_mutually_exclusive_group()
-    redact.add_argument("--redact", type=Path, help="配合 --patch 使用的摘要替换 JSON 文件")
-    redact.add_argument("--redact-json", help="配合 --patch 使用的摘要替换 JSON 字符串")
+    redact.add_argument("--redact", "--patch-file", dest="redact", type=Path, help="配合 --patch 使用的 JSON 文件")
+    redact.add_argument("--redact-json", "--patch-json", dest="redact_json", help="配合 --patch 使用的 JSON 字符串")
     return parser.parse_args()
 
 
@@ -80,6 +93,22 @@ def extract_review(data):
         if samples.get(kind):
             review[kind] = list(samples[kind])
     return review
+
+
+def check_needs_llm(data):
+    fb = data.get("feedback") or {}
+    samples = fb.get("samples") or {}
+    totals = fb.get("totals") or {}
+    praise_n = len(samples.get("praise") or [])
+    crit_n = len(samples.get("criticism") or [])
+    if praise_n < 3 or crit_n < 3:
+        return dict(feedback=dict(
+            praise_samples=praise_n,
+            criticism_samples=crit_n,
+            praise_total=totals.get("praise", 0),
+            criticism_total=totals.get("criticism", 0),
+        ))
+    return {}
 
 
 def read_embedded(path):
@@ -123,7 +152,7 @@ def apply_list_patch(current, patch, lo, hi, label, max_len):
 
 def patch_report(args):
     if args.redact is None and args.redact_json is None:
-        raise CannotBuild("redact", "使用 --patch 时需提供 --redact 或 --redact-json。")
+        raise CannotBuild("redact", "使用 --patch 时需提供 --redact / --redact-json。")
     target = args.patch.expanduser().absolute()
     if target.is_symlink() or not target.is_file() or target.suffix.lower() != ".html" or target.resolve().is_relative_to(ROOT):
         raise CannotBuild("output", "只能就地更新项目目录外已生成的年报 HTML。")
@@ -134,14 +163,15 @@ def patch_report(args):
         if args.redact is not None:
             rpath = args.redact.expanduser()
             if rpath.is_symlink() or not rpath.is_file():
-                raise CannotBuild("redact", "请提供有效的摘要替换 JSON 文件。")
+                raise CannotBuild("redact", "请提供有效的 JSON 文件。")
             edits = json.loads(rpath.read_text(encoding="utf-8-sig"))
         else:
             edits = json.loads(args.redact_json)
     except (OSError, ValueError, UnicodeError) as exc:
-        raise CannotBuild("redact", "摘要替换 JSON 无法解析。") from exc
-    if not isinstance(edits, dict) or not edits or set(edits) - {"first", "echoes", "praise", "criticism"}:
-        raise CannotBuild("redact", "只支持替换 first、echoes、praise、criticism 字段。")
+        raise CannotBuild("redact", "替换 JSON 无法解析。") from exc
+    allowed = {"first", "echoes", "praise", "criticism", "feedback", "notebooks"}
+    if not isinstance(edits, dict) or not edits or set(edits) - allowed:
+        raise CannotBuild("redact", "只支持更新 first、echoes、praise、criticism、feedback、notebooks 字段。")
 
     body, match, data = read_embedded(target)
     if "first" in edits:
@@ -166,6 +196,61 @@ def patch_report(args):
             raise CannotBuild("redact", "水面短句摘要不能与年度口头禅相同。")
         edition["echoes"] = updated
 
+    if "feedback" in edits:
+        fb = edits["feedback"]
+        if not isinstance(fb, dict):
+            raise CannotBuild("redact", "feedback 必须是对象。")
+        existing_fb = data.get("feedback") or {}
+        existing_totals = existing_fb.get("totals") or {"praise": 0, "criticism": 0}
+        existing_samples = existing_fb.get("samples") or {"praise": [], "criticism": []}
+        totals_in = fb.get("totals")
+        if totals_in is None:
+            totals_in = {
+                "praise": max(existing_totals.get("praise", 0), len(fb.get("praise") or existing_samples.get("praise") or [])),
+                "criticism": max(existing_totals.get("criticism", 0), len(fb.get("criticism") or existing_samples.get("criticism") or [])),
+            }
+        if not isinstance(totals_in, dict):
+            raise CannotBuild("redact", "feedback.totals 必须是对象。")
+        totals = {}
+        for kind in ("praise", "criticism"):
+            val = totals_in.get(kind, existing_totals.get(kind, 0))
+            if type(val) is not int or val < 0:
+                raise CannotBuild("redact", f"feedback.totals.{kind} 必须是非负整数。")
+            totals[kind] = val
+        if not 0 < sum(totals.values()) <= data["facts"]["count"]:
+            raise CannotBuild("redact", "feedback 总次数需在 1 与全年有效输入总数之间。")
+        samples = {}
+        for kind, label in (("praise", "夸奖原声"), ("criticism", "吐槽原声")):
+            if kind in fb:
+                raw_list = fb[kind]
+                if not isinstance(raw_list, list) or len(raw_list) > min(3, totals[kind]):
+                    raise CannotBuild("redact", f"{label}需为列表且最多 {min(3, totals[kind])} 条。")
+                samples[kind] = [clean_summary(item, 1, 28, label) for item in raw_list]
+            else:
+                samples[kind] = list(existing_samples.get(kind) or [])[:min(3, totals[kind])]
+        new_fb = dict(
+            snapshot=data["story"]["id"],
+            asOf=data["facts"]["asOf"],
+            count=data["facts"]["count"],
+            totals=totals,
+            samples=samples,
+        )
+        if "summarized" in fb:
+            if not isinstance(fb["summarized"], dict):
+                raise CannotBuild("redact", "feedback.summarized 必须是对象。")
+            sum_map = {}
+            for kind in ("praise", "criticism"):
+                idxs = fb["summarized"].get(kind, [])
+                if not isinstance(idxs, list) or any(type(i) is not int or not 0 <= i < len(samples[kind]) for i in idxs):
+                    raise CannotBuild("redact", f"feedback.summarized.{kind} 索引无效。")
+                if idxs:
+                    sum_map[kind] = sorted(set(idxs))
+            if sum_map:
+                new_fb["summarized"] = sum_map
+        data["feedback"] = new_fb
+        data.setdefault("memories", [])
+        data.setdefault("edition", dict(first=None, notebooks=[], echoes=[], synopses=[]))
+
     for kind, label in (("praise", "夸奖摘要"), ("criticism", "吐槽摘要")):
         if kind in edits:
             feedback = data.get("feedback")
@@ -176,11 +261,27 @@ def patch_report(args):
             updated, touched = apply_list_patch(current, edits[kind], 1, 28, label, max_len)
             feedback["samples"][kind] = updated
             existing = set((feedback.get("summarized") or {}).get(kind, []))
-            if isinstance(edits[kind], list):
-                merged = sorted(touched)
-            else:
-                merged = sorted(existing | touched)
+            merged = sorted(touched) if isinstance(edits[kind], list) else sorted(existing | touched)
             feedback.setdefault("summarized", {})[kind] = merged
+
+    if "notebooks" in edits:
+        books_in = edits["notebooks"]
+        if not isinstance(books_in, list) or len(books_in) > 3:
+            raise CannotBuild("redact", "notebooks 需为最多 3 项的列表。")
+        books = []
+        for item in books_in:
+            if not isinstance(item, dict):
+                raise CannotBuild("redact", "项目卡片格式无效。")
+            tab = clean_summary(item.get("tab"), 1, 8, "项目标签")
+            title = clean_summary(item.get("title") or tab, 1, 14, "项目名")
+            summary = clean_summary(item.get("summary"), 1, 38, "项目摘要")
+            glyph = item.get("glyph", "check")
+            if glyph not in ("cut", "talk", "check"):
+                raise CannotBuild("redact", "项目图标仅支持 cut、talk、check。")
+            books.append(dict(tab=tab, title=title, summary=summary, glyph=glyph))
+        data.setdefault("memories", [])
+        data.setdefault("edition", dict(first=None, notebooks=[], echoes=[], synopses=[]))
+        data["edition"]["notebooks"] = books
 
     encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     updated_body = body[:match.start(2)] + encoded + body[match.end(2):]
@@ -195,20 +296,15 @@ def patch_report(args):
         os.replace(temp_path, target)
     except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
         temp_path.unlink(missing_ok=True)
-        raise CannotBuild("verification", "替换摘要后的年报校验未通过，已保留原文件。") from exc
+        raise CannotBuild("verification", "更新后的年报校验未通过，已保留原文件。") from exc
     return dict(ok=True, verified=True, patched=True, year=data["facts"]["year"], path=str(target),
                 chapters=report["chapters"], review=extract_review(data))
 
 
-def read_report(args):
-    if args.demo:
-        if args.sources is not None or args.jsonl or args.chatgpt:
-            raise CannotBuild("scope", "虚构示例不能和任何个人来源混用。")
-        return (*demo(args.year, "band", True), {})
+def validate_inputs(args):
     try:
         selected = selected_sources(args)
     except ValueError as exc:
-        # selected_sources raises fixed, non-personal diagnostics.
         raise CannotBuild("scope", str(exc)) from exc
     for item in (args.jsonl or args.chatgpt or []):
         path = item.expanduser()
@@ -218,6 +314,84 @@ def read_report(args):
             raise CannotBuild("example", "随附样例不作为个人记录，请用 --demo 体验或指定本人的文件。")
     if args.chatgpt:
         args.chatgpt = [path.expanduser() for path in args.chatgpt]
+    return selected
+
+
+def collect_candidates(args):
+    if not 2000 <= args.year <= 2099:
+        raise CannotBuild("year", "请指定 2000 至 2099 年。")
+    limit = max(20, min(int(args.limit), 600))
+    selected = validate_inputs(args)
+    home = Path.home()
+    album = Album(args.year, time.time())
+    keep = {}
+
+    def receive(key, room, epoch, text):
+        reason = album.message(key, room, epoch, text)
+        if reason is None and len(text) <= 220:
+            keep[id(album.events[-1])] = text
+        return reason
+
+    reader = Reader(home, receive, imported=args.chatgpt, appdata=platform_data(home))
+    names = {}
+    try:
+        if args.jsonl:
+            _, names = read_portable(reader, args.jsonl)
+        else:
+            reader.run(select=selected)
+    except (ValueError, UnicodeError) as exc:
+        if not args.jsonl:
+            raise
+        raise CannotBuild("input", "未读到可用记录，请检查年份、JSONL 编码及必填字段。") from exc
+
+    album.events.sort(key=lambda item: item[0])
+    excluded = session_flags(album.events)
+    entries = [ev for ev in album.events if ev[1:3] not in excluded]
+    if not entries:
+        raise CannotBuild("no_data", "该年没有可计入的输入。请核对年份、本机读取权限或提供本地导出文件。")
+
+    all_names = {**SOURCES, **names}
+    seen = set()
+    priority = []
+    general = []
+    for ev in entries:
+        raw = keep.get(id(ev))
+        if not raw:
+            continue
+        text = re.sub(r"\s+", " ", sanitize(raw)).strip()
+        if not 3 <= len(text) <= 180:
+            continue
+        if text.strip("。!.！?？ ").lower() in PHRASE_SET:
+            continue
+        sig = re.sub(r"\W", "", text.casefold())
+        if not sig or sig in seen:
+            continue
+        seen.add(sig)
+        line = f"{ev[0].strftime('%Y-%m-%d')} {all_names.get(ev[1], ev[1])}: {text}"
+        if ATTITUDE_CUE.search(text):
+            priority.append(line)
+        else:
+            general.append(line)
+
+    def pick_evenly(items, count):
+        if len(items) <= count:
+            return items
+        step = len(items) / count
+        return [items[int(i * step)] for i in range(count)]
+
+    chosen = pick_evenly(priority, limit)
+    if len(chosen) < limit and general:
+        chosen.extend(pick_evenly(general, limit - len(chosen)))
+    return dict(ok=True, mode="candidates", year=args.year, total_inputs=len(entries),
+                attitude_matches=len(priority), returned=len(chosen), candidates=chosen)
+
+
+def read_report(args):
+    if args.demo:
+        if args.sources is not None or args.jsonl or args.chatgpt:
+            raise CannotBuild("scope", "虚构示例不能和任何个人来源混用。")
+        return (*demo(args.year, "band", True), {})
+    selected = validate_inputs(args)
     try:
         facts, audit, quotes, edition = gather("我", args.year, time.time(), selected,
                                                 args.chatgpt, args.jsonl, memories=not args.stats)
@@ -244,6 +418,8 @@ def run(args):
         return patch_report(args)
     if args.redact is not None or args.redact_json is not None:
         raise CannotBuild("redact", "--redact / --redact-json 需配合 --patch 使用。")
+    if args.candidates:
+        return collect_candidates(args)
     if not 2000 <= args.year <= 2099:
         raise CannotBuild("year", "请指定 2000 至 2099 年。")
     out = destination(args)
@@ -267,6 +443,9 @@ def run(args):
     if mode == "full":
         _, _, embedded = read_embedded(page)
         result["review"] = extract_review(embedded)
+        needs = check_needs_llm(embedded)
+        if needs:
+            result["needs_llm"] = needs
     return result
 
 

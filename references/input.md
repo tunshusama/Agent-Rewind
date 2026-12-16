@@ -10,7 +10,7 @@
 | 合并某个本机工具和导出 | `python3 -B rewind.py build --sources claude,chatgpt --chatgpt /path/to/conversations.json --out ../年报.html` |
 | 只读其他工具导出的标准文件 | `python3 -B rewind.py build --jsonl references/example.jsonl --memories --year 2025 --out ../导入示例.html` |
 
-压缩的 zstd 记录可用 Python 3.14+ 标准库或已有的 zstandard 读取，其他常见格式只需标准库。若有警告，向用户说明哪些记录未纳入。不要自动安装外部组件。
+已内置纯 Python RFC 8878 Zstandard 解压器（`zst.py`），并会自动优先使用 Python 3.14+ 标准库、已装 `zstandard`/`pyzstd` 或系统 `zstd` 命令；在任何 Python 3.9+ 环境中无需 `pip install` 即可读取 `.jsonl.zst` / `.jsonl.zstd`。若有警告，向用户说明哪些记录未纳入。不要自动安装外部组件。
 
 ## 其他 Agent 也可以接入
 

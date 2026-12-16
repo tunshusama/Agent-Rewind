@@ -1,0 +1,702 @@
+"""Zero-dependency Zstandard reader: stdlib -> C ext -> zstd CLI -> pure-Python RFC 8878 fallback."""
+import contextlib
+import io
+from pathlib import Path
+import shutil
+import subprocess
+
+try:
+    from compression import zstd as _stdlib_zstd
+except ImportError:
+    _stdlib_zstd = None
+
+try:
+    import zstandard as _zstandard
+except ImportError:
+    _zstandard = None
+
+try:
+    import pyzstd as _pyzstd
+except ImportError:
+    _pyzstd = None
+
+
+class ZstdError(ValueError):
+    """Raised when a .zst / .zstd stream cannot be decoded."""
+
+
+ZSTD_ERRORS = (ZstdError,)
+for _mod in (_stdlib_zstd, _zstandard, _pyzstd):
+    if _mod is not None and hasattr(_mod, "ZstdError"):
+        ZSTD_ERRORS += (_mod.ZstdError,)
+
+
+# RFC 8878 Section 3.1.1.3.2.2 predefined FSE distributions.
+_PREDEF_LL = (
+    4, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1,
+    2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2, 1, 1, 1, 1, 1,
+    -1, -1, -1, -1,
+)
+_PREDEF_OF = (
+    1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1,
+    1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1,
+)
+_PREDEF_ML = (
+    1, 4, 3, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1,
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1,
+    -1, -1, -1, -1, -1,
+)
+
+# RFC 8878 Section 3.1.1.3.2.1 baseline and extra bit tables.
+_LL_BASE = (
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+    16, 18, 20, 22, 24, 28, 32, 40, 48, 64, 128, 256, 512,
+    1024, 2048, 4096, 8192, 16384, 32768, 65536,
+)
+_LL_BITS = (
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 1, 1, 1, 2, 2, 3, 3, 4, 6, 7, 8, 9, 10, 11, 12,
+    13, 14, 15, 16,
+)
+_ML_BASE = (
+    3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+    19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,
+    35, 37, 39, 41, 43, 47, 51, 59, 67, 83, 99, 131, 259, 515,
+    1027, 2051, 4099, 8195, 16387, 32771, 65539,
+)
+_ML_BITS = (
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 7, 8, 9,
+    10, 11, 12, 13, 14, 15, 16,
+)
+
+
+def _build_fse_table(norm, log):
+    size = 1 << log
+    symbols = [0] * size
+    next_state = list(norm)
+    high = size - 1
+    for sym, prob in enumerate(norm):
+        if prob == -1:
+            symbols[high] = sym
+            high -= 1
+            next_state[sym] = 1
+    step = (size >> 1) + (size >> 3) + 3
+    mask = size - 1
+    pos = 0
+    for sym, prob in enumerate(norm):
+        if prob <= 0:
+            continue
+        for _ in range(prob):
+            symbols[pos] = sym
+            pos = (pos + step) & mask
+            while pos > high:
+                pos = (pos + step) & mask
+    if pos != 0:
+        raise ZstdError("corrupt FSE distribution")
+    bits = [0] * size
+    baselines = [0] * size
+    for i in range(size):
+        sym = symbols[i]
+        state = next_state[sym]
+        next_state[sym] = state + 1
+        nb = log - (state.bit_length() - 1)
+        bits[i] = nb
+        baselines[i] = (state << nb) - size
+    return log, symbols, bits, baselines
+
+
+def _rle_fse_table(sym):
+    return 0, [sym], [0], [0]
+
+
+_PREDEF_TABLES = None
+
+
+def _predef_tables():
+    global _PREDEF_TABLES
+    if _PREDEF_TABLES is None:
+        _PREDEF_TABLES = (
+            _build_fse_table(_PREDEF_LL, 6),
+            _build_fse_table(_PREDEF_OF, 5),
+            _build_fse_table(_PREDEF_ML, 6),
+        )
+    return _PREDEF_TABLES
+
+
+def _read_fse_table(buf, pos, end, max_sym, max_log):
+    if pos >= end:
+        raise ZstdError("truncated FSE header")
+    bit_pos = 0
+
+    def peek_bits(n):
+        byte_idx = pos + (bit_pos >> 3)
+        shift = bit_pos & 7
+        need = (shift + n + 7) >> 3
+        if byte_idx + need > end:
+            val = int.from_bytes(buf[byte_idx:end], "little")
+        else:
+            val = int.from_bytes(buf[byte_idx:byte_idx + need], "little")
+        return (val >> shift) & ((1 << n) - 1)
+
+    acc_log = peek_bits(4) + 5
+    bit_pos += 4
+    if acc_log > max_log:
+        raise ZstdError("FSE accuracy log out of range")
+    remaining = (1 << acc_log) + 1
+    threshold = 1 << acc_log
+    nb_bits = acc_log + 1
+    norm = []
+    previous_zero = False
+    while remaining > 1 and len(norm) <= max_sym:
+        if previous_zero:
+            repeat = 0
+            while True:
+                flag = peek_bits(2)
+                bit_pos += 2
+                repeat += flag
+                if flag < 3:
+                    break
+            norm.extend([0] * repeat)
+            if len(norm) > max_sym + 1:
+                raise ZstdError("FSE symbol overflow")
+            previous_zero = False
+            if len(norm) > max_sym:
+                break
+        max_val = (1 << nb_bits) - 1
+        low_thresh = max_val - remaining
+        raw = peek_bits(nb_bits - 1)
+        if raw < low_thresh:
+            val = raw
+            bit_pos += nb_bits - 1
+        else:
+            raw = peek_bits(nb_bits)
+            bit_pos += nb_bits
+            val = raw - low_thresh if raw >= threshold else raw
+        prob = val - 1
+        remaining -= abs(prob)
+        norm.append(prob)
+        previous_zero = (prob == 0)
+        while remaining < threshold:
+            nb_bits -= 1
+            threshold >>= 1
+    if remaining != 1:
+        raise ZstdError("FSE probabilities do not sum to table size")
+    consumed = (bit_pos + 7) >> 3
+    if pos + consumed > end:
+        raise ZstdError("truncated FSE header")
+    return _build_fse_table(norm, acc_log), pos + consumed
+
+
+class _RevBits:
+    """Reverse bitstream reader per RFC 8878 (sentinel '1' bit at MSB of final byte)."""
+
+    __slots__ = ("val", "bits_left")
+
+    def __init__(self, chunk):
+        if not chunk:
+            raise ZstdError("empty reverse bitstream")
+        last = chunk[-1]
+        if last == 0:
+            raise ZstdError("invalid bitstream sentinel")
+        val = int.from_bytes(chunk, "little")
+        total = ((len(chunk) - 1) << 3) + (last.bit_length() - 1)
+        self.val = val & ((1 << total) - 1) if total else 0
+        self.bits_left = total
+
+    def read(self, n):
+        if n == 0:
+            return 0
+        left = self.bits_left - n
+        if left < 0:
+            # RFC 8878 allows zero-padding past start of Huffman stream.
+            res = self.val << (-left)
+            self.val = 0
+            self.bits_left = 0
+            return res & ((1 << n) - 1)
+        self.bits_left = left
+        res = self.val >> left
+        self.val &= (1 << left) - 1
+        return res
+
+
+def _build_huff_table(weights):
+    total = sum(1 << (w - 1) for w in weights if w > 0)
+    if total == 0:
+        raise ZstdError("empty Huffman weights")
+    max_bits = total.bit_length()
+    leftover = (1 << max_bits) - total
+    if leftover <= 0 or (leftover & (leftover - 1)) != 0:
+        raise ZstdError("invalid Huffman weight sum")
+    last_weight = leftover.bit_length()
+    weights = list(weights) + [last_weight]
+    if max_bits > 11 or len(weights) > 256:
+        raise ZstdError("Huffman table exceeds RFC 8878 limits")
+    rank_count = [0] * (max_bits + 2)
+    for w in weights:
+        if w > max_bits:
+            raise ZstdError("Huffman weight exceeds max_bits")
+        rank_count[w] += 1
+    rank_idx = [0] * (max_bits + 2)
+    idx = 0
+    for w in range(1, max_bits + 1):
+        rank_idx[w] = idx
+        idx += rank_count[w] << (w - 1)
+    size = 1 << max_bits
+    if idx != size:
+        raise ZstdError("corrupt Huffman table")
+    syms = [0] * size
+    nbits = [0] * size
+    for sym, w in enumerate(weights):
+        if w == 0:
+            continue
+        length = 1 << (w - 1)
+        start = rank_idx[w]
+        rank_idx[w] = start + length
+        bits = max_bits + 1 - w
+        for k in range(start, start + length):
+            syms[k] = sym
+            nbits[k] = bits
+    return max_bits, syms, nbits
+
+
+def _read_huff_table(buf, pos, end):
+    if pos >= end:
+        raise ZstdError("truncated Huffman header")
+    hb = buf[pos]
+    pos += 1
+    if hb >= 128:
+        count = hb - 127
+        need = (count + 1) >> 1
+        if pos + need > end:
+            raise ZstdError("truncated direct Huffman weights")
+        weights = []
+        for i in range(need):
+            b = buf[pos + i]
+            weights.append(b >> 4)
+            if len(weights) < count:
+                weights.append(b & 0x0F)
+        return _build_huff_table(weights), pos + need
+    comp_end = pos + hb
+    if comp_end > end:
+        raise ZstdError("truncated FSE Huffman weights")
+    (log, syms, bits, bases), stream_start = _read_fse_table(buf, pos, comp_end, 12, 6)
+    br = _RevBits(buf[stream_start:comp_end])
+    s1 = br.read(log)
+    s2 = br.read(log)
+    weights = []
+    while True:
+        weights.append(syms[s1])
+        nb = bits[s1]
+        if br.bits_left < nb:
+            weights.append(syms[s2])
+            break
+        s1 = bases[s1] + br.read(nb)
+        weights.append(syms[s2])
+        nb = bits[s2]
+        if br.bits_left < nb:
+            weights.append(syms[s1])
+            break
+        s2 = bases[s2] + br.read(nb)
+        if len(weights) > 256:
+            raise ZstdError("too many Huffman weights")
+    return _build_huff_table(weights), comp_end
+
+
+def _decode_huff_stream(chunk, table, out):
+    max_bits, syms, nbits = table
+    if not chunk:
+        raise ZstdError("empty Huffman stream")
+    last = chunk[-1]
+    if last == 0:
+        raise ZstdError("invalid Huffman sentinel")
+    val = int.from_bytes(chunk, "little")
+    bits_left = ((len(chunk) - 1) << 3) + (last.bit_length() - 1)
+    mask = (1 << max_bits) - 1
+    append = out.append
+    while bits_left > 0:
+        if bits_left >= max_bits:
+            peek = (val >> (bits_left - max_bits)) & mask
+        else:
+            peek = (val << (max_bits - bits_left)) & mask
+        append(syms[peek])
+        bits_left -= nbits[peek]
+    if bits_left != 0:
+        raise ZstdError("Huffman stream bit underflow")
+
+
+def _decode_literals(buf, pos, end, prev_huff):
+    if pos >= end:
+        raise ZstdError("truncated literals header")
+    b0 = buf[pos]
+    lit_type = b0 & 3
+    size_fmt = (b0 >> 2) & 3
+    if lit_type in (0, 1):
+        if size_fmt in (0, 2):
+            regen = b0 >> 3
+            pos += 1
+        elif size_fmt == 1:
+            if pos + 2 > end:
+                raise ZstdError("truncated literals size")
+            regen = (b0 | (buf[pos + 1] << 8)) >> 4
+            pos += 2
+        else:
+            if pos + 3 > end:
+                raise ZstdError("truncated literals size")
+            regen = (b0 | (buf[pos + 1] << 8) | (buf[pos + 2] << 16)) >> 4
+            pos += 3
+        if lit_type == 0:
+            if pos + regen > end:
+                raise ZstdError("truncated raw literals")
+            return buf[pos:pos + regen], pos + regen, prev_huff
+        if pos >= end:
+            raise ZstdError("truncated RLE literal")
+        return bytes([buf[pos]]) * regen, pos + 1, prev_huff
+
+    # Compressed (2) or Treeless (3)
+    if size_fmt in (0, 1):
+        if pos + 3 > end:
+            raise ZstdError("truncated compressed literals header")
+        hdr = b0 | (buf[pos + 1] << 8) | (buf[pos + 2] << 16)
+        regen = (hdr >> 4) & 0x3FF
+        comp = (hdr >> 14) & 0x3FF
+        pos += 3
+        streams = 1 if size_fmt == 0 else 4
+    elif size_fmt == 2:
+        if pos + 4 > end:
+            raise ZstdError("truncated compressed literals header")
+        hdr = int.from_bytes(buf[pos:pos + 4], "little")
+        regen = (hdr >> 4) & 0x3FFF
+        comp = (hdr >> 18) & 0x3FFF
+        pos += 4
+        streams = 4
+    else:
+        if pos + 5 > end:
+            raise ZstdError("truncated compressed literals header")
+        hdr = int.from_bytes(buf[pos:pos + 5], "little")
+        regen = (hdr >> 4) & 0x3FFFF
+        comp = (hdr >> 22) & 0x3FFFF
+        pos += 5
+        streams = 4
+
+    section_end = pos + comp
+    if section_end > end:
+        raise ZstdError("truncated compressed literals payload")
+    if lit_type == 2:
+        huff, pos = _read_huff_table(buf, pos, section_end)
+    else:
+        if prev_huff is None:
+            raise ZstdError("treeless literals without previous Huffman table")
+        huff = prev_huff
+
+    out = bytearray()
+    if streams == 1:
+        _decode_huff_stream(buf[pos:section_end], huff, out)
+    else:
+        if pos + 6 > section_end:
+            raise ZstdError("truncated 4-stream jump table")
+        s1 = int.from_bytes(buf[pos:pos + 2], "little")
+        s2 = int.from_bytes(buf[pos + 2:pos + 4], "little")
+        s3 = int.from_bytes(buf[pos + 4:pos + 6], "little")
+        pos += 6
+        p1 = pos + s1
+        p2 = p1 + s2
+        p3 = p2 + s3
+        if p3 > section_end:
+            raise ZstdError("invalid 4-stream jump table")
+        _decode_huff_stream(buf[pos:p1], huff, out)
+        _decode_huff_stream(buf[p1:p2], huff, out)
+        _decode_huff_stream(buf[p2:p3], huff, out)
+        _decode_huff_stream(buf[p3:section_end], huff, out)
+    if len(out) != regen:
+        raise ZstdError("decoded literals size mismatch")
+    return bytes(out), section_end, huff
+
+
+def _select_seq_table(mode, buf, pos, end, predef, prev, max_sym, max_log):
+    if mode == 0:
+        return predef, pos
+    if mode == 1:
+        if pos >= end:
+            raise ZstdError("truncated RLE sequence mode")
+        return _rle_fse_table(buf[pos]), pos + 1
+    if mode == 2:
+        return _read_fse_table(buf, pos, end, max_sym, max_log)
+    if prev is None:
+        raise ZstdError("repeat sequence table without previous table")
+    return prev, pos
+
+
+def _decode_sequences(buf, pos, end, literals, out, rep, tables):
+    if pos >= end:
+        raise ZstdError("truncated sequences header")
+    b0 = buf[pos]
+    pos += 1
+    if b0 == 0:
+        out.extend(literals)
+        return tables
+    if b0 < 128:
+        num_seq = b0
+    elif b0 < 255:
+        if pos >= end:
+            raise ZstdError("truncated sequence count")
+        num_seq = ((b0 - 128) << 8) + buf[pos]
+        pos += 1
+    else:
+        if pos + 2 > end:
+            raise ZstdError("truncated sequence count")
+        num_seq = buf[pos] + (buf[pos + 1] << 8) + 0x7F00
+        pos += 2
+
+    if pos >= end:
+        raise ZstdError("truncated compression modes")
+    modes = buf[pos]
+    pos += 1
+    if modes & 3:
+        raise ZstdError("reserved sequence mode bits set")
+
+    pre_ll, pre_of, pre_ml = _predef_tables()
+    t_ll, pos = _select_seq_table((modes >> 6) & 3, buf, pos, end, pre_ll, tables[0], 35, 9)
+    t_of, pos = _select_seq_table((modes >> 4) & 3, buf, pos, end, pre_of, tables[1], 31, 8)
+    t_ml, pos = _select_seq_table((modes >> 2) & 3, buf, pos, end, pre_ml, tables[2], 52, 9)
+
+    br = _RevBits(buf[pos:end])
+    ll_log, ll_syms, ll_bits, ll_base = t_ll
+    of_log, of_syms, of_bits, of_base = t_of
+    ml_log, ml_syms, ml_bits, ml_base = t_ml
+
+    s_ll = br.read(ll_log)
+    s_of = br.read(of_log)
+    s_ml = br.read(ml_log)
+
+    lit_pos = 0
+    lit_len_total = len(literals)
+    r1, r2, r3 = rep
+
+    for idx in range(num_seq):
+        of_code = of_syms[s_of]
+        ml_code = ml_syms[s_ml]
+        ll_code = ll_syms[s_ll]
+
+        # Read extra bits in OF, ML, LL order (RFC 8878 3.1.1.3.2.1).
+        if of_code > 31:
+            raise ZstdError("offset code out of range")
+        of_extra = br.read(of_code)
+        offset_val = (1 << of_code) + of_extra
+
+        if ml_code > 52:
+            raise ZstdError("match length code out of range")
+        ml_len = _ML_BASE[ml_code] + br.read(_ML_BITS[ml_code])
+
+        if ll_code > 35:
+            raise ZstdError("literal length code out of range")
+        ll_len = _LL_BASE[ll_code] + br.read(_LL_BITS[ll_code])
+
+        if idx + 1 < num_seq:
+            s_ll = ll_base[s_ll] + br.read(ll_bits[s_ll])
+            s_ml = ml_base[s_ml] + br.read(ml_bits[s_ml])
+            s_of = of_base[s_of] + br.read(of_bits[s_of])
+
+        if offset_val > 3:
+            offset = offset_val - 3
+            r3, r2, r1 = r2, r1, offset
+        else:
+            if ll_len == 0:
+                if offset_val == 1:
+                    offset = r2
+                    r2, r1 = r1, offset
+                elif offset_val == 2:
+                    offset = r3
+                    r3, r2, r1 = r2, r1, offset
+                else:
+                    offset = r1 - 1
+                    if offset <= 0:
+                        raise ZstdError("invalid repeat offset")
+                    r3, r2, r1 = r2, r1, offset
+            else:
+                if offset_val == 1:
+                    offset = r1
+                elif offset_val == 2:
+                    offset = r2
+                    r2, r1 = r1, offset
+                else:
+                    offset = r3
+                    r3, r2, r1 = r2, r1, offset
+
+        if lit_len_total - lit_pos < ll_len:
+            raise ZstdError("literal copy exceeds available literals")
+        if ll_len:
+            out.extend(literals[lit_pos:lit_pos + ll_len])
+            lit_pos += ll_len
+
+        cur = len(out)
+        if offset <= 0 or offset > cur:
+            raise ZstdError("match offset exceeds output history")
+        start = cur - offset
+        if offset >= ml_len:
+            out.extend(out[start:start + ml_len])
+        elif offset == 1:
+            out.extend(bytes([out[start]]) * ml_len)
+        else:
+            rem = ml_len
+            while rem > 0:
+                take = offset if rem > offset else rem
+                out.extend(out[start:start + take])
+                rem -= take
+
+    if lit_pos < lit_len_total:
+        out.extend(literals[lit_pos:])
+    rep[0], rep[1], rep[2] = r1, r2, r3
+    return t_ll, t_of, t_ml
+
+
+def decompress(data):
+    """Decompress one or more concatenated Zstandard frames (RFC 8878) in pure Python."""
+    buf = memoryview(data)
+    pos = 0
+    end = len(buf)
+    result = bytearray()
+
+    while pos < end:
+        if pos + 4 > end:
+            raise ZstdError("truncated frame magic")
+        magic = int.from_bytes(buf[pos:pos + 4], "little")
+        pos += 4
+        if 0x184D2A50 <= magic <= 0x184D2A5F:
+            if pos + 4 > end:
+                raise ZstdError("truncated skippable frame")
+            skip = int.from_bytes(buf[pos:pos + 4], "little")
+            pos += 4 + skip
+            if pos > end:
+                raise ZstdError("skippable frame exceeds input")
+            continue
+        if magic != 0xFD2FB528:
+            raise ZstdError("invalid Zstandard magic")
+        if pos >= end:
+            raise ZstdError("truncated frame header")
+        fhd = buf[pos]
+        pos += 1
+        if fhd & 0x08:
+            raise ZstdError("reserved frame header bit set")
+        fcs_flag = (fhd >> 6) & 3
+        single_seg = (fhd >> 5) & 1
+        checksum = (fhd >> 2) & 1
+        did_flag = fhd & 3
+
+        if not single_seg:
+            if pos >= end:
+                raise ZstdError("truncated window descriptor")
+            pos += 1
+
+        did_len = (0, 1, 2, 4)[did_flag]
+        if did_len:
+            if pos + did_len > end:
+                raise ZstdError("truncated dictionary id")
+            if int.from_bytes(buf[pos:pos + did_len], "little") != 0:
+                raise ZstdError("external Zstandard dictionaries are not supported")
+            pos += did_len
+
+        fcs = None
+        if fcs_flag == 0:
+            if single_seg:
+                if pos >= end:
+                    raise ZstdError("truncated frame content size")
+                fcs = buf[pos]
+                pos += 1
+        elif fcs_flag == 1:
+            if pos + 2 > end:
+                raise ZstdError("truncated frame content size")
+            fcs = int.from_bytes(buf[pos:pos + 2], "little") + 256
+            pos += 2
+        elif fcs_flag == 2:
+            if pos + 4 > end:
+                raise ZstdError("truncated frame content size")
+            fcs = int.from_bytes(buf[pos:pos + 4], "little")
+            pos += 4
+        else:
+            if pos + 8 > end:
+                raise ZstdError("truncated frame content size")
+            fcs = int.from_bytes(buf[pos:pos + 8], "little")
+            pos += 8
+
+        frame_out = bytearray()
+        rep = [1, 4, 8]
+        prev_huff = None
+        seq_tables = (None, None, None)
+
+        while True:
+            if pos + 3 > end:
+                raise ZstdError("truncated block header")
+            bh = buf[pos] | (buf[pos + 1] << 8) | (buf[pos + 2] << 16)
+            pos += 3
+            last_block = bh & 1
+            block_type = (bh >> 1) & 3
+            block_size = bh >> 3
+
+            if block_type == 0:
+                if pos + block_size > end:
+                    raise ZstdError("truncated raw block")
+                frame_out.extend(buf[pos:pos + block_size])
+                pos += block_size
+            elif block_type == 1:
+                if pos >= end:
+                    raise ZstdError("truncated RLE block")
+                frame_out.extend(bytes([buf[pos]]) * block_size)
+                pos += 1
+            elif block_type == 2:
+                block_end = pos + block_size
+                if block_end > end:
+                    raise ZstdError("truncated compressed block")
+                literals, seq_pos, prev_huff = _decode_literals(buf, pos, block_end, prev_huff)
+                seq_tables = _decode_sequences(buf, seq_pos, block_end, literals, frame_out, rep, seq_tables)
+                pos = block_end
+            else:
+                raise ZstdError("reserved block type")
+
+            if last_block:
+                break
+
+        if checksum:
+            if pos + 4 > end:
+                raise ZstdError("truncated content checksum")
+            pos += 4
+        if fcs is not None and len(frame_out) != fcs:
+            raise ZstdError("frame content size mismatch")
+        result.extend(frame_out)
+
+    return bytes(result)
+
+
+@contextlib.contextmanager
+def open_zstd(path):
+    """Yield a readable binary line-iterable stream for a .zst / .zstd file."""
+    if _stdlib_zstd is not None:
+        with path.open("rb") as raw, _stdlib_zstd.open(raw, "rb") as stream:
+            yield stream
+        return
+    if _zstandard is not None:
+        with path.open("rb") as raw, _zstandard.ZstdDecompressor().stream_reader(raw) as reader:
+            yield io.BufferedReader(reader)
+        return
+    if _pyzstd is not None:
+        with _pyzstd.open(path, "rb") as stream:
+            yield stream
+        return
+    cli = shutil.which("zstd") or shutil.which("unzstd")
+    if cli:
+        flag = "-c" if Path(cli).stem.lower() == "unzstd" else "-dc"
+        proc = subprocess.Popen([cli, flag, "--", str(path)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            yield proc.stdout
+        finally:
+            if proc.stdout:
+                proc.stdout.close()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+        return
+    yield io.BytesIO(decompress(path.read_bytes()))

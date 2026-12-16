@@ -222,7 +222,7 @@ def main():
             if values.get("errors") or values.get("zstd") or values.get("malformed"):
                 print("读取提示：", facts["sourceNames"].get(key,key), dict(values), file=sys.stderr)
             if values.get("zstd"):
-                print("部分压缩日志未读取，请使用 Python 3.14+ 或另装 zstandard。", file=sys.stderr)
+                print("部分压缩日志无法解压，可能已损坏或使用了外部字典。", file=sys.stderr)
     elif args.action == "demo":
         if args.memories:facts,quotes,edition=demo(args.year,args.profile,True)
         else:facts=demo(args.year,args.profile)

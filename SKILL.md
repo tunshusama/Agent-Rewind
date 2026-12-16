@@ -5,17 +5,19 @@ description: 用用户授权的本机 Agent 历史、ChatGPT 导出或通用 JSO
 
 # Agent Rewind · 光轨数字庆典
 
-在本文件所在目录运行随附的 `run.py`（一步生成、自动校验并支持隐私摘要替换）或 `rewind.py`（进阶选项）。只需 Python 3.9+ 标准库，Windows 将 `python3` 换为 `py -3`。无需在线接口、外部字体、图床或图像生成。输出必须放在模板目录之外，为每位使用者单独生成。快捷键与常见请求见 [AGENTS.md](AGENTS.md) 和 [使用指南](references/start.md)。
+在本文件所在目录运行随附的 `run.py`（一步生成、自动校验，并支持 LLM 反馈补全与隐私摘要替换）或 `rewind.py`（进阶选项）。只需 Python 3.9+ 标准库（已内置纯 Python Zstandard 解压器 `zst.py`，无需额外安装即可读取 `.jsonl.zst` / `.jsonl.zstd`），Windows 将 `python3` 换为 `py -3`。无需在线接口、外部字体、图床或图像生成。输出必须放在模板目录之外，为每位使用者单独生成。快捷键与常见请求见 [AGENTS.md](AGENTS.md) 和 [使用指南](references/start.md)。
 
 ## 推荐入口：`run.py`
 
 - **等待期间暖场互动**：扫描整年记录需要一定时间。发起 `run.py` 时，先以老搭档的口吻给用户发两三句自然的话——感谢这一年的陪伴、赞赏用户的持续探索与成长，并带一两句轻松有分寸的小吐槽（结合已有上下文即兴说，不要照抄套话，不要剧透口头禅和年度揭晓，也无需主动提及 README 中的参考产品）。
 - **默认完整年度总结**（用户说「帮我做一个年度总结」且未指定模式）：
   `python3 -B run.py`
-  读取本机当前年份记录，直接生成完整离线 HTML（含年度统计、项目摘要、第一条输入、水面短句、夸奖/吐槽计数与真实原声、口头禅及排行）。自动保存到 `~/Agent Rewind/` 并运行 `verify.py` 校验，返回 JSON 中的 `review` 字段列出实际写入的 `first`、`echoes`、`praise`、`criticism`。
+  读取本机当前年份记录，直接生成完整离线 HTML（含年度统计、项目摘要、第一条输入、水面短句、夸奖/吐槽计数与真实原声、口头禅及排行）。自动保存到 `~/Agent Rewind/` 并运行 `verify.py` 校验，返回 JSON 中的 `review` 列出实际写入的原声，若正则找到的夸奖或吐槽不足 3 条还会返回 `needs_llm.feedback`。
+- **夸奖/吐槽 LLM 语义补全**：
+  当出现 `needs_llm.feedback` 时，运行 `python3 -B run.py --candidates`（带上相同 `--year` / `--sources` / `--chatgpt` / `--jsonl`）读取精简短消息候选（不落盘），用你的语义理解识别真正针对 AI 的夸奖与吐槽（不编造），再通过 `run.py --patch` 的 `feedback` 字段写回。
 - **由 Agent 判断严重隐私并改摘要展示**：
-  程序不内置保守隐私词表。检查 `review` 中是否包含**真实密钥/Token、密码、验证码、银行卡/证件号等严重隐私**；正常提到公司、简历、路径或技术词无需拦截。若命中严重隐私，写成简短无敏摘要并执行就地替换（不直接删掉）：
-  `python3 -B run.py --patch "<HTML路径>" --redact-json '{"first":"...","echoes":{"0":"..."},"praise":{"0":"..."},"criticism":{"0":"..."}}'`
+  程序不内置保守隐私词表。检查 `review` 中是否包含**真实密钥/Token、密码、验证码、银行卡/证件号等严重隐私**；正常提到公司、简历、路径或技术词无需拦截。若命中严重隐私，写成简短无敏摘要，连同（如有）`feedback` 补全一起通过一次 `--patch` 写回并重校验：
+  `python3 -B run.py --patch "<HTML路径>" --patch-json '{"feedback":{"totals":{"praise":5,"criticism":4},"praise":["..."],"criticism":["..."]},"first":"..."}'`
 - **纯统计版**（用户明确只要汇总数字和白名单短句，不要原话摘录与回忆页）：
   `python3 -B run.py --stats`
 - **虚构样例预览**（不扫描本机）：

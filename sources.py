@@ -11,13 +11,7 @@ from collections import Counter
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-try:
-    from compression import zstd
-except ImportError:
-    try:
-        import zstandard as zstd
-    except ImportError:
-        zstd = None
+from zst import ZSTD_ERRORS, open_zstd
 
 
 SOURCES = {
@@ -39,9 +33,7 @@ SOURCES = {
 }
 
 READ_ERRORS = (OSError, ValueError, TypeError, KeyError, AttributeError,
-               IndexError, OverflowError, sqlite3.Error, EOFError)
-if zstd:
-    READ_ERRORS += (zstd.ZstdError,)
+               IndexError, OverflowError, sqlite3.Error, EOFError) + ZSTD_ERRORS
 
 
 def timestamp(value):
@@ -177,15 +169,10 @@ class Reader:
     def records(self, path, *markers):
         try:
             with contextlib.ExitStack() as stack:
-                raw = stack.enter_context(path.open("rb"))
                 if path.suffix in (".zst", ".zstd"):
-                    if not zstd:
-                        self.log["zstd"] += 1
-                        return
-                    if hasattr(zstd.ZstdDecompressor, "stream_reader"):
-                        raw = stack.enter_context(io.BufferedReader(zstd.ZstdDecompressor().stream_reader(raw)))
-                    else:
-                        raw = stack.enter_context(zstd.open(raw, "rb"))
+                    raw = stack.enter_context(open_zstd(path))
+                else:
+                    raw = stack.enter_context(path.open("rb"))
                 for line in raw:
                     if not line.strip() or (markers and not any(tag in line for tag in markers)):
                         continue
@@ -264,8 +251,9 @@ class Reader:
                     automated.update(row[0] for row in conn.execute("SELECT thread_id FROM automation_runs"))
             except READ_ERRORS:
                 self.log["metadataMiss"] += 1
-        for path in self.files(root, "sessions/*/*/*/*.jsonl", "archived_sessions/*.jsonl",
-                               "sessions/*/*/*/*.jsonl.zst", "archived_sessions/*.jsonl.zst"):
+        for path in self.files(root, "sessions/*/*/*/*.jsonl", "sessions/*.jsonl", "archived_sessions/*.jsonl",
+                               "sessions/*/*/*/*.jsonl.zst", "sessions/*.jsonl.zst", "archived_sessions/*.jsonl.zst",
+                               "sessions/*/*/*/*.jsonl.zstd", "sessions/*.jsonl.zstd", "archived_sessions/*.jsonl.zstd"):
             room = path.stem
             modern, legacy, fallback = [], [], []
             cumulative, singles = [], []
@@ -597,20 +585,21 @@ class Reader:
                     self.submit(room, time, body)
 
     def read_copilot(self):
-        for path in self.files(self.appdata / "Code/User", "workspaceStorage/*/chatSessions/*.json*",
-                               "globalStorage/emptyWindowChatSessions/*.json*"):
-            for record in self.records(path, b'"requests"'):
-                value = record.get("v", record)
-                if isinstance(value, dict) and "requests" in value:
-                    requests = value["requests"]
-                elif (record.get("k") or [None])[0] == "requests" and isinstance(value, list):
-                    requests = value
-                else:
-                    continue
-                for request in requests or []:
-                    if isinstance(request, dict):
-                        self.submit(path.stem, request.get("timestamp"), request.get("message"), request.get("requestId"),
-                                    model=request.get("modelId"))
+        for app in ("Code/User", "Code - Insiders/User"):
+            for path in self.files(self.appdata / app, "workspaceStorage/*/chatSessions/*.json*",
+                                   "globalStorage/emptyWindowChatSessions/*.json*"):
+                for record in self.records(path, b'"requests"'):
+                    value = record.get("v", record)
+                    if isinstance(value, dict) and "requests" in value:
+                        requests = value["requests"]
+                    elif (record.get("k") or [None])[0] == "requests" and isinstance(value, list):
+                        requests = value
+                    else:
+                        continue
+                    for request in requests or []:
+                        if isinstance(request, dict):
+                            self.submit(path.stem, request.get("timestamp"), request.get("message"), request.get("requestId"),
+                                        model=request.get("modelId"))
 
     def read_gemini(self):
         for path in self.files(self.home / ".gemini/tmp", "*/chats/session-*.json"):
@@ -624,20 +613,25 @@ class Reader:
                 self.log["errors"] += 1
 
     def read_opencode(self):
-        for path in self.files(self.home / ".local/share/opencode", "opencode.db"):
-            with self.database(path) as conn:
-                result = conn.execute(
-                    "SELECT m.session_id,m.time_created,m.data,m.id,p.data FROM message m "
-                    "JOIN session s ON s.id=m.session_id JOIN part p ON p.message_id=m.id "
-                    "WHERE s.parent_id IS NULL ORDER BY m.id,p.time_created")
-                for room, time, data, identity, value in result:
-                    if json.loads(data).get("role") != "user":
-                        continue
-                    part = json.loads(value)
-                    if part.get("type") == "text" and not part.get("synthetic"):
-                        spec = json.loads(data).get("model")
-                        self.submit(room, time, part.get("text"), identity,
-                                    model=spec.get("modelID") if isinstance(spec, dict) else None)
+        roots = [self.home / ".local/share/opencode"]
+        alt = self.appdata / "opencode"
+        if alt != roots[0]:
+            roots.append(alt)
+        for root in roots:
+            for path in self.files(root, "opencode.db"):
+                with self.database(path) as conn:
+                    result = conn.execute(
+                        "SELECT m.session_id,m.time_created,m.data,m.id,p.data FROM message m "
+                        "JOIN session s ON s.id=m.session_id JOIN part p ON p.message_id=m.id "
+                        "WHERE s.parent_id IS NULL ORDER BY m.id,p.time_created")
+                    for room, time, data, identity, value in result:
+                        if json.loads(data).get("role") != "user":
+                            continue
+                        part = json.loads(value)
+                        if part.get("type") == "text" and not part.get("synthetic"):
+                            spec = json.loads(data).get("model")
+                            self.submit(room, time, part.get("text"), identity,
+                                        model=spec.get("modelID") if isinstance(spec, dict) else None)
 
     def read_chatgpt(self):
         if not self.imported:
