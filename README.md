@@ -77,6 +77,8 @@ Agent 会自动读取仓库里的 [AGENTS.md](AGENTS.md) / [CLAUDE.md](CLAUDE.md
 - [输入与统计口径](references/input.md) — 各来源读取范围、模型与 Token 计算规则、通用 JSONL 接入
 - [改文案与边界](references/edit.md) — 自定义六句通用短句、副本导出与高级重编
 
-## 许可与署名
+## 致谢与许可
+
+交互节奏与视觉编排参考了小红书、网易云音乐、Spotify 等产品的过往年度报告，在此一并致谢。
 
 程序代码采用 [MIT 许可](LICENSE)。内置 [英文字体](assets/OFL-Anton.txt)、[中文字体](assets/OFL-RewindHan.txt)、[图标](assets/marks/README.md) 与 [配乐](assets/MUSIC.txt) 保留各自授权和署名。生成的个人年度报告内容归使用者本人所有。
