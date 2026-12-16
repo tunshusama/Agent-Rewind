@@ -338,58 +338,24 @@ def validate_inputs(args):
     return selected
 
 
-def collect_candidates(args):
-    if not 2000 <= args.year <= 2099:
-        raise CannotBuild("year", "请指定 2000 至 2099 年。")
-    limit = max(20, min(int(args.limit), 600))
-    selected = validate_inputs(args)
-    home = Path.home()
-    album = Album(args.year, time.time())
-    keep = {}
-
-    def receive(key, room, epoch, text):
-        reason = album.message(key, room, epoch, text)
-        if reason is None and len(text) <= 220:
-            keep[id(album.events[-1])] = text
-        return reason
-
-    reader = Reader(home, receive, imported=args.chatgpt, appdata=platform_data(home))
-    names = {}
-    try:
-        if args.jsonl:
-            _, names = read_portable(reader, args.jsonl)
-        else:
-            reader.run(select=selected)
-    except (ValueError, UnicodeError) as exc:
-        if not args.jsonl:
-            raise
-        raise CannotBuild("input", "未读到可用记录，请检查年份、JSONL 编码及必填字段。") from exc
-
-    album.events.sort(key=lambda item: item[0])
-    excluded = session_flags(album.events)
-    entries = [ev for ev in album.events if ev[1:3] not in excluded]
-    if not entries:
-        raise CannotBuild("no_data", "该年没有可计入的输入。请核对年份、本机读取权限或提供本地导出文件。")
-
-    all_names = {**SOURCES, **names}
+def build_candidates(records, workspace, all_names, limit=240):
     seen = set()
     priority = []
     general = []
     short_lines = []
     ws_stats = {}
-    for ev in entries:
-        raw = keep.get(id(ev))
-        folder = reader.workspace.get((ev[1], ev[2]))
+    for moment, key, room, raw in records:
+        folder = workspace.get((key, room))
         if folder:
             base = Path(folder).name or folder
             info = ws_stats.setdefault(base, dict(days=set(), inputs=0, samples=[]))
-            info["days"].add(ev[0].date())
+            info["days"].add(moment.date())
             info["inputs"] += 1
             if raw and len(info["samples"]) < 4:
                 snippet = re.sub(r"\s+", " ", sanitize(raw)).strip()[:100]
                 if len(snippet) >= 4 and snippet not in info["samples"]:
                     info["samples"].append(snippet)
-        if not raw:
+        if not raw or len(raw) > 220:
             continue
         text = re.sub(r"\s+", " ", sanitize(raw)).strip()
         if not 3 <= len(text) <= 180:
@@ -402,7 +368,7 @@ def collect_candidates(args):
         seen.add(sig)
         if 4 <= len(text) <= 22:
             short_lines.append(text)
-        line = f"{ev[0].strftime('%Y-%m-%d')} {all_names.get(ev[1], ev[1])}: {text}"
+        line = f"{moment.strftime('%Y-%m-%d')} {all_names.get(key, key)}: {text}"
         if ATTITUDE_CUE.search(text):
             priority.append(line)
         else:
@@ -421,20 +387,56 @@ def collect_candidates(args):
         dict(folder=name, days=len(info["days"]), inputs=info["inputs"], samples=info["samples"])
         for name, info in sorted(ws_stats.items(), key=lambda kv: (-len(kv[1]["days"]), -kv[1]["inputs"], kv[0]))[:10]
     ]
-    return dict(ok=True, mode="candidates", year=args.year, total_inputs=len(entries),
-                attitude_matches=len(priority), returned=len(chosen), candidates=chosen,
+    return dict(attitude_matches=len(priority), returned=len(chosen), candidates=chosen,
                 workspaces=workspaces, short_lines=pick_evenly(short_lines, 40))
+
+
+def collect_candidates(args):
+    if not 2000 <= args.year <= 2099:
+        raise CannotBuild("year", "请指定 2000 至 2099 年。")
+    limit = max(20, min(int(args.limit), 600))
+    selected = validate_inputs(args)
+    home = Path.home()
+    album = Album(args.year, time.time())
+    keep = {}
+
+    def receive(key, room, epoch, text):
+        reason = album.message(key, room, epoch, text)
+        if reason is None and len(text) <= 220:
+            keep[id(album.events[-1])] = text
+        return reason
+
+    reader = Reader(home, receive, imported=args.chatgpt, appdata=platform_data(home), since=album.start - 172800)
+    names = {}
+    try:
+        if args.jsonl:
+            _, names = read_portable(reader, args.jsonl)
+        else:
+            reader.run(select=selected)
+    except (ValueError, UnicodeError) as exc:
+        if not args.jsonl:
+            raise
+        raise CannotBuild("input", "未读到可用记录，请检查年份、JSONL 编码及必填字段。") from exc
+
+    album.events.sort(key=lambda item: item[0])
+    excluded = session_flags(album.events)
+    entries = [(ev[0], ev[1], ev[2], keep.get(id(ev))) for ev in album.events if ev[1:3] not in excluded]
+    if not entries:
+        raise CannotBuild("no_data", "该年没有可计入的输入。请核对年份、本机读取权限或提供本地导出文件。")
+    built = build_candidates(entries, reader.workspace, {**SOURCES, **names}, limit=limit)
+    return dict(ok=True, mode="candidates", year=args.year, total_inputs=len(entries), **built)
 
 
 def read_report(args):
     if args.demo:
         if args.sources is not None or args.jsonl or args.chatgpt:
             raise CannotBuild("scope", "虚构示例不能和任何个人来源混用。")
-        return (*demo(args.year, "band", True), {})
+        return (*demo(args.year, "band", True), {}, None)
     selected = validate_inputs(args)
     try:
-        facts, audit, quotes, edition = gather("我", args.year, time.time(), selected,
-                                                args.chatgpt, args.jsonl, memories=not args.stats)
+        facts, audit, quotes, edition, bundle = gather(
+            "我", args.year, time.time(), selected, args.chatgpt, args.jsonl,
+            memories=not args.stats, return_records=True)
     except (ValueError, UnicodeError) as exc:
         if not args.jsonl:
             raise
@@ -450,7 +452,7 @@ def read_report(args):
     for key in sorted(selected or set()):
         if key not in facts["agents"]:
             warnings.setdefault(key, {})["no_records"] = True
-    return facts, quotes, edition, warnings
+    return facts, quotes, edition, warnings, bundle
 
 
 def run(args):
@@ -463,7 +465,7 @@ def run(args):
     if not 2000 <= args.year <= 2099:
         raise CannotBuild("year", "请指定 2000 至 2099 年。")
     out = destination(args)
-    facts, quotes, edition, warnings = read_report(args)
+    facts, quotes, edition, warnings, bundle = read_report(args)
     if bool(facts.get("demo")) != args.demo:
         raise CannotBuild("mode", "报告类型不符，已停止生成。")
     story = compile_overlay(facts)
@@ -486,6 +488,18 @@ def run(args):
         needs = check_needs_llm(embedded)
         if needs:
             result["needs_llm"] = needs
+            if bundle is not None:
+                records, workspace, all_names = bundle
+                lim = 150 if "feedback" in needs else 60
+                built = build_candidates(records, workspace, all_names, limit=lim)
+                ctx = {}
+                if "feedback" in needs or "notebooks" in needs:
+                    ctx["candidates"] = built["candidates"]
+                if "notebooks" in needs:
+                    ctx["workspaces"] = built["workspaces"]
+                if "echoes" in needs:
+                    ctx["short_lines"] = built["short_lines"]
+                result["llm_context"] = ctx
     return result
 
 

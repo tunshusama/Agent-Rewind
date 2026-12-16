@@ -84,7 +84,7 @@ AUTO = re.compile(
 
 
 class Reader:
-    def __init__(self, home, receive, imported=None, appdata=None, metering=None, modeling=None):
+    def __init__(self, home, receive, imported=None, appdata=None, metering=None, modeling=None, since=None):
         self.home = Path(home).resolve()
         self.appdata = Path(appdata).resolve() if appdata else self.home / "Library/Application Support"
         self.receive = receive
@@ -94,6 +94,7 @@ class Reader:
         self.seen = set()
         self.metering = metering
         self.modeling = modeling
+        self.since = since
         self.pending = {}
         self.workspace = {}
 
@@ -134,13 +135,17 @@ class Reader:
     def files(self, root, *patterns):
         if not root.is_dir():
             return
+        root_resolved = root.resolve()
+        since = self.since
         for pattern in patterns:
             for path in sorted(root.glob(pattern)):
                 if not path.is_file():
                     continue
                 try:
-                    if not path.resolve().is_relative_to(root.resolve()):
+                    if not path.resolve().is_relative_to(root_resolved):
                         self.log["links"] += 1
+                        continue
+                    if since is not None and path.stat().st_mtime < since:
                         continue
                     self.log["files"] += 1
                     yield path
@@ -166,7 +171,14 @@ class Reader:
             if conn:
                 conn.close()
 
-    def records(self, path, *markers):
+    def records(self, path, *markers, skip_types=(), skip_roles=()):
+        marker_rx = re.compile(b"|".join(re.escape(tag) for tag in markers)) if markers else None
+        parts = []
+        if skip_types:
+            parts.append(rb'[{,\s]"type":\s*"(?:' + b"|".join(re.escape(t) for t in skip_types) + rb')"')
+        if skip_roles:
+            parts.append(rb'[{,\s]"role":\s*"(?:' + b"|".join(re.escape(r) for r in skip_roles) + rb')"')
+        skip_rx = re.compile(b"|".join(parts)) if parts else None
         try:
             with contextlib.ExitStack() as stack:
                 if path.suffix in (".zst", ".zstd"):
@@ -174,7 +186,11 @@ class Reader:
                 else:
                     raw = stack.enter_context(path.open("rb"))
                 for line in raw:
-                    if not line.strip() or (markers and not any(tag in line for tag in markers)):
+                    if not line.strip():
+                        continue
+                    if skip_rx is not None and skip_rx.search(line[:320]):
+                        continue
+                    if marker_rx is not None and not marker_rx.search(line):
                         continue
                     try:
                         record = json.loads(line)
@@ -266,9 +282,18 @@ class Reader:
             def scope(turn_id):
                 return turns.setdefault(turn_id, {}) if turn_id else {}
             for record in self.records(path, b'"session_meta"', b'"user_message"', b'"UserMessage"',
-                                       b'"user"', b'"userMessage"', b'"token_count"', b'"token_usage_record"',
-                                       b'"task_started"', b'"turn_started"', b'"turn_context"', b'"task_complete"',
-                                       b'"turn_completed"', b'"turn_aborted"'):
+                                       b'"role":"user"', b'"role": "user"', b'"userMessage"', b'"token_count"',
+                                       b'"token_usage_record"', b'"task_started"', b'"turn_started"',
+                                       b'"turn_context"', b'"task_complete"', b'"turn_completed"', b'"turn_aborted"',
+                                       skip_types=(b'custom_tool_call_output', b'function_call_output',
+                                                   b'custom_tool_call', b'function_call', b'reasoning',
+                                                   b'agent_reasoning', b'agent_message',
+                                                   b'exec_command_begin', b'exec_command_end',
+                                                   b'exec_command_output_delta', b'additional_tools',
+                                                   b'raw_response_completed', b'web_search_call',
+                                                   b'local_shell_call', b'local_shell_call_output',
+                                                   b'CommandExecution', b'ImageView', b'AgentMessage'),
+                                       skip_roles=(b'assistant', b'developer', b'system')):
                 data = record.get("payload")
                 if not isinstance(data, dict):
                     continue
@@ -367,7 +392,8 @@ class Reader:
             if room in children:
                 self.log["skippedRuns"] += 1
                 continue
-            for record in self.records(path, b'"USER_INPUT"', b'"PLANNER_RESPONSE"'):
+            for record in self.records(path, b'"USER_INPUT"', b'"PLANNER_RESPONSE"',
+                                       skip_types=(b'TOOL_CALL', b'TOOL_RESULT', b'THINKING', b'CHECKPOINT')):
                 if record.get("type") == "USER_INPUT" and record.get("source") in (None, "USER_EXPLICIT"):
                     self.submit(room, record.get("created_at"), record.get("content"))
                 elif record.get("type") == "USER_INPUT":
@@ -440,7 +466,8 @@ class Reader:
     def read_claude(self):
         rooms = set()
         for path in self.files(self.home / ".claude/projects", "*/*.jsonl"):
-            for record in self.records(path, b'"user"', b'"assistant"'):
+            for record in self.records(path, b'"type":"user"', b'"type": "user"', b'"type":"assistant"', b'"type": "assistant"',
+                                       skip_types=(b'progress', b'file-history-snapshot', b'system', b'summary', b'queue-operation')):
                 if record.get("type") == "assistant" and not record.get("isSidechain"):
                     reply = record.get("message") or {}
                     self.pair(record.get("sessionId") or path.stem, record.get("timestamp"), reply.get("model"))
@@ -474,7 +501,10 @@ class Reader:
                 children = set()
                 with contextlib.suppress(sqlite3.Error):
                     children.update(row[0] for row in conn.execute("SELECT composerId FROM composerHeaders WHERE isSubagent=1"))
-                for key, value in conn.execute("SELECT key,value FROM cursorDiskKV WHERE key LIKE 'bubbleId:%'"):
+                for key, value in conn.execute(
+                        "SELECT key,value FROM cursorDiskKV WHERE key LIKE 'bubbleId:%' "
+                        "AND (instr(CAST(value AS TEXT), '\"type\":1') > 0 "
+                        "OR instr(CAST(value AS TEXT), '\"type\": 1') > 0)"):
                     try:
                         msg = json.loads(value)
                         if msg.get("type") != 1:
@@ -623,13 +653,17 @@ class Reader:
                     result = conn.execute(
                         "SELECT m.session_id,m.time_created,m.data,m.id,p.data FROM message m "
                         "JOIN session s ON s.id=m.session_id JOIN part p ON p.message_id=m.id "
-                        "WHERE s.parent_id IS NULL ORDER BY m.id,p.time_created")
+                        "WHERE s.parent_id IS NULL "
+                        "AND (instr(CAST(m.data AS TEXT), '\"role\":\"user\"') > 0 "
+                        "OR instr(CAST(m.data AS TEXT), '\"role\": \"user\"') > 0) "
+                        "ORDER BY m.id,p.time_created")
                     for room, time, data, identity, value in result:
-                        if json.loads(data).get("role") != "user":
+                        meta = json.loads(data)
+                        if meta.get("role") != "user":
                             continue
                         part = json.loads(value)
                         if part.get("type") == "text" and not part.get("synthetic"):
-                            spec = json.loads(data).get("model")
+                            spec = meta.get("model")
                             self.submit(room, time, part.get("text"), identity,
                                         model=spec.get("modelID") if isinstance(spec, dict) else None)
 

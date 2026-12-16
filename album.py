@@ -302,6 +302,7 @@ class Album:
 def collect(name, year, until, select=None, imported=None, progress=None, home=None, timezone=None, include_batches=False):
     home = Path.home() if home is None else Path(home)
     album = Album(year, until, timezone)
-    reader = Reader(home, album.message, imported=imported, appdata=platform_data(home), metering=album.usage, modeling=album.label)
+    reader = Reader(home, album.message, imported=imported, appdata=platform_data(home),
+                    metering=album.usage, modeling=album.label, since=album.start - 172800)
     audit = reader.run(select=select, progress=progress)
     return album.generate(name, reader.workspace, audit, include_batches), audit

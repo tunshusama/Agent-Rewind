@@ -304,13 +304,14 @@ class TemplateTests(unittest.TestCase):
         zst_path.parent.mkdir(parents=True, exist_ok=True)
         zst_path.write_bytes(base64.b64decode(zst_b64))
 
-        # Force pure-Python fallback (disable C zstandard and zstd CLI via sitecustomize-free import hook + empty PATH).
+        # Force pure-Python fallback (disable C zstandard, ctypes libzstd, and zstd CLI).
         probe = (
             'import builtins, sys; '
             'real_import = builtins.__import__; '
             'builtins.__import__ = lambda name, *a, **kw: (_ for _ in ()).throw(ImportError(name)) '
             'if name in ("compression", "compression.zstd", "zstandard", "pyzstd") else real_import(name, *a, **kw); '
             'sys.path.insert(0, sys.argv[1]); '
+            'import zst; zst._LIBZSTD = None; zst._find_zstd_cli = lambda: None; '
             'import run; sys.argv = ["run.py"] + sys.argv[2:]; raise SystemExit(run.main())'
         )
         bare_env = dict(self.env, PATH='')
@@ -323,10 +324,14 @@ class TemplateTests(unittest.TestCase):
         self.assertEqual(meta['agents'], ['Codex'])
         self.assertEqual(meta['inputs'], 3)
         self.assertEqual(meta['warnings'], {})
-        # Regex misses colloquial praise/criticism -> needs_llm.feedback is signaled
+        # Regex misses colloquial praise/criticism -> needs_llm.feedback AND single-pass llm_context are returned
         self.assertIn('needs_llm', meta)
         self.assertEqual(meta['needs_llm']['feedback']['praise_samples'], 0)
         self.assertEqual(meta['needs_llm']['feedback']['criticism_samples'], 0)
+        self.assertIn('llm_context', meta)
+        inline_joined = '\n'.join(meta['llm_context']['candidates'])
+        self.assertIn('救大命了，这版终于对味了', inline_joined)
+        self.assertIn('越改越乱了，回到上一版吧', inline_joined)
 
         # Agent fetches compact candidates without touching disk
         cand_res = subprocess.run([sys.executable, '-B', '-c', probe, str(ROOT), '--candidates', '--year', '2025',
@@ -415,6 +420,56 @@ class TemplateTests(unittest.TestCase):
         patched = self.run_cli('--patch', str(out), '--patch-json', patch)
         self.assertTrue(patched['patched'] and patched['verified'])
         self.assertEqual(patched['review']['echoes'], ['这版节奏刚刚好，先这样定稿', '周末旅行攻略和食谱清单'])
+
+    def test_cursor_sql_filter_and_mtime_skip(self):
+        import sqlite3
+        db = self.folder / 'Library/Application Support/Cursor/User/globalStorage/state.vscdb'
+        if sys.platform == 'win32':
+            db = self.folder / 'AppData/Cursor/User/globalStorage/state.vscdb'
+        elif sys.platform.startswith('linux'):
+            db = self.folder / '.config/Cursor/User/globalStorage/state.vscdb'
+        db.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(db)
+        conn.execute('CREATE TABLE cursorDiskKV (key TEXT PRIMARY KEY, value TEXT)')
+        conn.execute('INSERT INTO cursorDiskKV VALUES (?, ?)', (
+            'bubbleId:room1:u1',
+            json.dumps({'type': 1, 'createdAt': '2025-07-01T10:00:00Z', 'text': '帮我优化 SQLite 查询速度', 'bubbleId': 'u1', 'modelInfo': {'modelName': 'gpt-5.4'}})
+        ))
+        conn.execute('INSERT INTO cursorDiskKV VALUES (?, ?)', (
+            'bubbleId:room1:a1',
+            json.dumps({'type': 2, 'createdAt': '2025-07-01T10:00:05Z', 'text': 'X' * 50000, 'bubbleId': 'a1'})
+        ))
+        conn.commit()
+        conn.close()
+        out = self.folder / 'cursor.html'
+        meta = self.run_cli('--year', '2025', '--sources', 'cursor', '--out', str(out))
+        self.assertEqual(meta['inputs'], 1)
+        self.assertEqual(meta['agents'], ['Cursor'])
+
+        # Backdated 2024 Codex file is skipped when scanning 2026 via mtime pre-filter
+        old_file = self.folder / '.codex/sessions/2024/06/01/old.jsonl'
+        old_file.parent.mkdir(parents=True, exist_ok=True)
+        old_file.write_text(json.dumps({'type': 'event_msg', 'timestamp': '2024-06-01T10:00:00Z',
+                                        'payload': {'type': 'user_message', 'message': '旧记录'}}) + '\n', encoding='utf-8')
+        os.utime(old_file, (1717236000, 1717236000))
+        empty = self.run_cli('--year', '2026', '--sources', 'codex', expect_ok=False)
+        self.assertEqual(empty['error'], 'no_data')
+        hit = self.run_cli('--year', '2024', '--sources', 'codex', '--out', str(self.folder / 'old2024.html'))
+        self.assertEqual(hit['inputs'], 1)
+
+        # User text quoting JSON keywords like "type":"reasoning" or "role":"assistant" is never skipped
+        self.rows('.codex/sessions/2025/08/01/quoted.jsonl', [
+            {'type': 'session_meta', 'timestamp': '2025-08-01T10:00:00Z', 'payload': {'id': 'q1', 'source': 'cli'}},
+            {'type': 'response_item', 'timestamp': '2025-08-01T10:00:01Z',
+             'payload': {'type': 'custom_tool_call_output', 'output': 'HUGE ' * 2000}},
+            {'type': 'response_item', 'timestamp': '2025-08-01T10:00:02Z',
+             'payload': {'type': 'message', 'role': 'assistant', 'content': [{'type': 'output_text', 'text': 'ignore'}]}},
+            {'type': 'event_msg', 'timestamp': '2025-08-01T10:00:03Z',
+             'payload': {'type': 'user_message', 'message': '请检查 {"type":"reasoning","role":"assistant"} 为什么报错'}},
+        ])
+        quoted = self.run_cli('--year', '2025', '--sources', 'codex', '--out', str(self.folder / 'quoted.html'))
+        self.assertEqual(quoted['inputs'], 1)
+        self.assertIn('reasoning', quoted['review']['first'])
 
 
 if __name__ == '__main__':

@@ -1,9 +1,13 @@
-"""Zero-dependency Zstandard reader: stdlib -> C ext -> zstd CLI -> pure-Python RFC 8878 fallback."""
+"""Zero-dependency Zstandard reader: stdlib -> C ext -> ctypes libzstd -> zstd CLI -> O(N) pure-Python RFC 8878."""
 import contextlib
+import ctypes
+import ctypes.util
 import io
+import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 try:
     from compression import zstd as _stdlib_zstd
@@ -29,6 +33,150 @@ ZSTD_ERRORS = (ZstdError,)
 for _mod in (_stdlib_zstd, _zstandard, _pyzstd):
     if _mod is not None and hasattr(_mod, "ZstdError"):
         ZSTD_ERRORS += (_mod.ZstdError,)
+
+
+class _ZstdInBuffer(ctypes.Structure):
+    _fields_ = [("src", ctypes.c_void_p), ("size", ctypes.c_size_t), ("pos", ctypes.c_size_t)]
+
+
+class _ZstdOutBuffer(ctypes.Structure):
+    _fields_ = [("dst", ctypes.c_void_p), ("size", ctypes.c_size_t), ("pos", ctypes.c_size_t)]
+
+
+_LIBZSTD = False
+
+
+def _load_libzstd():
+    global _LIBZSTD
+    if _LIBZSTD is not False:
+        return _LIBZSTD
+    candidates = []
+    found = ctypes.util.find_library("zstd")
+    if found:
+        candidates.append(found)
+    if sys.platform == "darwin":
+        for base in (os.environ.get("CONDA_PREFIX"), sys.prefix):
+            if base:
+                candidates.append(str(Path(base) / "lib/libzstd.dylib"))
+        candidates.extend([
+            "/opt/homebrew/lib/libzstd.dylib",
+            "/usr/local/lib/libzstd.dylib",
+            "/opt/local/lib/libzstd.dylib",
+            "libzstd.1.dylib",
+            "libzstd.dylib",
+        ])
+    elif sys.platform == "win32":
+        candidates.extend(["libzstd.dll", "zstd.dll"])
+        for base in (os.environ.get("CONDA_PREFIX"), sys.prefix, os.environ.get("ProgramFiles")):
+            if base:
+                candidates.append(str(Path(base) / "Library/bin/libzstd.dll"))
+                candidates.append(str(Path(base) / "zstd/libzstd.dll"))
+    else:
+        for base in (os.environ.get("CONDA_PREFIX"), sys.prefix):
+            if base:
+                candidates.append(str(Path(base) / "lib/libzstd.so.1"))
+        candidates.extend([
+            "libzstd.so.1",
+            "libzstd.so",
+            "/usr/lib/x86_64-linux-gnu/libzstd.so.1",
+            "/usr/lib/aarch64-linux-gnu/libzstd.so.1",
+            "/usr/lib64/libzstd.so.1",
+            "/usr/lib/libzstd.so.1",
+        ])
+    for name in candidates:
+        try:
+            lib = ctypes.CDLL(name)
+            lib.ZSTD_createDStream.restype = ctypes.c_void_p
+            lib.ZSTD_freeDStream.argtypes = [ctypes.c_void_p]
+            lib.ZSTD_freeDStream.restype = ctypes.c_size_t
+            lib.ZSTD_initDStream.argtypes = [ctypes.c_void_p]
+            lib.ZSTD_initDStream.restype = ctypes.c_size_t
+            lib.ZSTD_decompressStream.argtypes = [
+                ctypes.c_void_p,
+                ctypes.POINTER(_ZstdOutBuffer),
+                ctypes.POINTER(_ZstdInBuffer),
+            ]
+            lib.ZSTD_decompressStream.restype = ctypes.c_size_t
+            lib.ZSTD_isError.argtypes = [ctypes.c_size_t]
+            lib.ZSTD_isError.restype = ctypes.c_uint
+            _LIBZSTD = lib
+            return lib
+        except (OSError, AttributeError):
+            continue
+    _LIBZSTD = None
+    return None
+
+
+class _LibZstdStream(io.RawIOBase):
+    """Streaming C libzstd reader over an open binary file."""
+
+    def __init__(self, lib, raw):
+        self._lib = lib
+        self._raw = raw
+        self._dstream = lib.ZSTD_createDStream()
+        if not self._dstream:
+            raise ZstdError("ZSTD_createDStream failed")
+        lib.ZSTD_initDStream(self._dstream)
+        self._in_data = b""
+        self._in_arr = None
+        self._in_buf = _ZstdInBuffer(None, 0, 0)
+        self._eof = False
+
+    def readable(self):
+        return True
+
+    def readinto(self, b):
+        if self._dstream is None or self._eof:
+            return 0
+        view = memoryview(b).cast("B")
+        n = len(view)
+        if n == 0:
+            return 0
+        out_arr = (ctypes.c_char * n).from_buffer(view)
+        out_buf = _ZstdOutBuffer(ctypes.addressof(out_arr), n, 0)
+        lib = self._lib
+        while out_buf.pos == 0:
+            if self._in_buf.pos >= self._in_buf.size:
+                chunk = self._raw.read(131072)
+                if not chunk:
+                    self._eof = True
+                    break
+                self._in_data = chunk
+                self._in_arr = (ctypes.c_char * len(chunk)).from_buffer_copy(chunk)
+                self._in_buf.src = ctypes.addressof(self._in_arr)
+                self._in_buf.size = len(chunk)
+                self._in_buf.pos = 0
+            prev_pos = self._in_buf.pos
+            ret = lib.ZSTD_decompressStream(self._dstream, ctypes.byref(out_buf), ctypes.byref(self._in_buf))
+            if lib.ZSTD_isError(ret):
+                raise ZstdError("libzstd decompression error")
+            if out_buf.pos == 0 and self._in_buf.pos == prev_pos and ret == 0:
+                self._eof = True
+                break
+        return out_buf.pos
+
+    def close(self):
+        try:
+            if self._dstream:
+                self._lib.ZSTD_freeDStream(self._dstream)
+                self._dstream = None
+        finally:
+            super().close()
+
+
+def _find_zstd_cli():
+    cli = shutil.which("zstd") or shutil.which("unzstd")
+    if cli:
+        return cli
+    extra = (
+        ["/opt/homebrew/bin/zstd", "/usr/local/bin/zstd", "/usr/bin/zstd", "/bin/zstd"]
+        if sys.platform != "win32"
+        else [r"C:\Program Files\zstd\zstd.exe", r"C:\Program Files\Git\usr\bin\zstd.exe"]
+    )
+    for item in extra:
+        if Path(item).is_file():
+            return item
+    return None
 
 
 # RFC 8878 Section 3.1.1.3.2.2 predefined FSE distributions.
@@ -191,35 +339,53 @@ def _read_fse_table(buf, pos, end, max_sym, max_log):
 
 
 class _RevBits:
-    """Reverse bitstream reader per RFC 8878 (sentinel '1' bit at MSB of final byte)."""
+    """O(1)-per-read 64-bit sliding reverse bitstream reader per RFC 8878."""
 
-    __slots__ = ("val", "bits_left")
+    __slots__ = ("chunk", "idx", "acc", "nbits")
 
     def __init__(self, chunk):
-        if not chunk:
+        n = len(chunk)
+        if n == 0:
             raise ZstdError("empty reverse bitstream")
-        last = chunk[-1]
+        last = chunk[n - 1]
         if last == 0:
             raise ZstdError("invalid bitstream sentinel")
-        val = int.from_bytes(chunk, "little")
-        total = ((len(chunk) - 1) << 3) + (last.bit_length() - 1)
-        self.val = val & ((1 << total) - 1) if total else 0
-        self.bits_left = total
+        top = last.bit_length() - 1
+        self.chunk = chunk
+        self.idx = n - 1
+        self.acc = last & ((1 << top) - 1)
+        self.nbits = top
+
+    @property
+    def bits_left(self):
+        return self.nbits + (self.idx << 3)
 
     def read(self, n):
         if n == 0:
             return 0
-        left = self.bits_left - n
-        if left < 0:
-            # RFC 8878 allows zero-padding past start of Huffman stream.
-            res = self.val << (-left)
-            self.val = 0
-            self.bits_left = 0
-            return res & ((1 << n) - 1)
-        self.bits_left = left
-        res = self.val >> left
-        self.val &= (1 << left) - 1
-        return res
+        nbits = self.nbits
+        acc = self.acc
+        idx = self.idx
+        if nbits < n and idx > 0:
+            chunk = self.chunk
+            if idx >= 4:
+                idx -= 4
+                acc = (acc << 32) | int.from_bytes(chunk[idx:idx + 4], "little")
+                nbits += 32
+            else:
+                acc = (acc << (idx << 3)) | int.from_bytes(chunk[:idx], "little")
+                nbits += idx << 3
+                idx = 0
+            self.idx = idx
+        left = nbits - n
+        if left >= 0:
+            self.nbits = left
+            res = acc >> left
+            self.acc = acc & ((1 << left) - 1)
+            return res
+        self.nbits = 0
+        self.acc = 0
+        return (acc << (-left)) & ((1 << n) - 1)
 
 
 def _build_huff_table(weights):
@@ -306,21 +472,42 @@ def _read_huff_table(buf, pos, end):
 
 
 def _decode_huff_stream(chunk, table, out):
+    """O(N) 64-bit sliding-window Huffman stream decoder."""
     max_bits, syms, nbits = table
-    if not chunk:
+    n = len(chunk)
+    if n == 0:
         raise ZstdError("empty Huffman stream")
-    last = chunk[-1]
+    last = chunk[n - 1]
     if last == 0:
         raise ZstdError("invalid Huffman sentinel")
-    val = int.from_bytes(chunk, "little")
-    bits_left = ((len(chunk) - 1) << 3) + (last.bit_length() - 1)
+    idx = n - 1
+    bits_left = last.bit_length() - 1
+    acc = last & ((1 << bits_left) - 1)
     mask = (1 << max_bits) - 1
+    from_bytes = int.from_bytes
     append = out.append
+
+    while idx >= 4:
+        if bits_left < 24:
+            idx -= 4
+            acc = (acc << 32) | from_bytes(chunk[idx:idx + 4], "little")
+            bits_left += 32
+        while bits_left >= max_bits:
+            peek = (acc >> (bits_left - max_bits)) & mask
+            append(syms[peek])
+            bits_left -= nbits[peek]
+        acc &= (1 << bits_left) - 1
+
+    if idx > 0:
+        acc = (acc << (idx << 3)) | from_bytes(chunk[:idx], "little")
+        bits_left += idx << 3
+        idx = 0
+
     while bits_left > 0:
         if bits_left >= max_bits:
-            peek = (val >> (bits_left - max_bits)) & mask
+            peek = (acc >> (bits_left - max_bits)) & mask
         else:
-            peek = (val << (max_bits - bits_left)) & mask
+            peek = (acc << (max_bits - bits_left)) & mask
         append(syms[peek])
         bits_left -= nbits[peek]
     if bits_left != 0:
@@ -474,6 +661,8 @@ def _decode_sequences(buf, pos, end, literals, out, rep, tables):
     lit_pos = 0
     lit_len_total = len(literals)
     r1, r2, r3 = rep
+    read = br.read
+    extend = out.extend
 
     for idx in range(num_seq):
         of_code = of_syms[s_of]
@@ -483,21 +672,25 @@ def _decode_sequences(buf, pos, end, literals, out, rep, tables):
         # Read extra bits in OF, ML, LL order (RFC 8878 3.1.1.3.2.1).
         if of_code > 31:
             raise ZstdError("offset code out of range")
-        of_extra = br.read(of_code)
-        offset_val = (1 << of_code) + of_extra
+        offset_val = (1 << of_code) + (read(of_code) if of_code else 0)
 
         if ml_code > 52:
             raise ZstdError("match length code out of range")
-        ml_len = _ML_BASE[ml_code] + br.read(_ML_BITS[ml_code])
+        ml_nb = _ML_BITS[ml_code]
+        ml_len = _ML_BASE[ml_code] + (read(ml_nb) if ml_nb else 0)
 
         if ll_code > 35:
             raise ZstdError("literal length code out of range")
-        ll_len = _LL_BASE[ll_code] + br.read(_LL_BITS[ll_code])
+        ll_nb = _LL_BITS[ll_code]
+        ll_len = _LL_BASE[ll_code] + (read(ll_nb) if ll_nb else 0)
 
         if idx + 1 < num_seq:
-            s_ll = ll_base[s_ll] + br.read(ll_bits[s_ll])
-            s_ml = ml_base[s_ml] + br.read(ml_bits[s_ml])
-            s_of = of_base[s_of] + br.read(of_bits[s_of])
+            nb = ll_bits[s_ll]
+            s_ll = ll_base[s_ll] + (read(nb) if nb else 0)
+            nb = ml_bits[s_ml]
+            s_ml = ml_base[s_ml] + (read(nb) if nb else 0)
+            nb = of_bits[s_of]
+            s_of = of_base[s_of] + (read(nb) if nb else 0)
 
         if offset_val > 3:
             offset = offset_val - 3
@@ -528,7 +721,7 @@ def _decode_sequences(buf, pos, end, literals, out, rep, tables):
         if lit_len_total - lit_pos < ll_len:
             raise ZstdError("literal copy exceeds available literals")
         if ll_len:
-            out.extend(literals[lit_pos:lit_pos + ll_len])
+            extend(literals[lit_pos:lit_pos + ll_len])
             lit_pos += ll_len
 
         cur = len(out)
@@ -536,28 +729,27 @@ def _decode_sequences(buf, pos, end, literals, out, rep, tables):
             raise ZstdError("match offset exceeds output history")
         start = cur - offset
         if offset >= ml_len:
-            out.extend(out[start:start + ml_len])
+            extend(out[start:start + ml_len])
         elif offset == 1:
-            out.extend(bytes([out[start]]) * ml_len)
+            extend(bytes([out[start]]) * ml_len)
         else:
             rem = ml_len
             while rem > 0:
                 take = offset if rem > offset else rem
-                out.extend(out[start:start + take])
+                extend(out[start:start + take])
                 rem -= take
 
     if lit_pos < lit_len_total:
-        out.extend(literals[lit_pos:])
+        extend(literals[lit_pos:])
     rep[0], rep[1], rep[2] = r1, r2, r3
     return t_ll, t_of, t_ml
 
 
-def decompress(data):
-    """Decompress one or more concatenated Zstandard frames (RFC 8878) in pure Python."""
+def _iter_decompress(data):
+    """Yield decoded chunks block-by-block so early-break callers skip remaining blocks."""
     buf = memoryview(data)
     pos = 0
     end = len(buf)
-    result = bytearray()
 
     while pos < end:
         if pos + 4 > end:
@@ -634,6 +826,7 @@ def decompress(data):
             last_block = bh & 1
             block_type = (bh >> 1) & 3
             block_size = bh >> 3
+            prev_len = len(frame_out)
 
             if block_type == 0:
                 if pos + block_size > end:
@@ -655,6 +848,9 @@ def decompress(data):
             else:
                 raise ZstdError("reserved block type")
 
+            if len(frame_out) > prev_len:
+                yield bytes(frame_out[prev_len:])
+
             if last_block:
                 break
 
@@ -664,9 +860,49 @@ def decompress(data):
             pos += 4
         if fcs is not None and len(frame_out) != fcs:
             raise ZstdError("frame content size mismatch")
-        result.extend(frame_out)
 
-    return bytes(result)
+
+def decompress(data):
+    """Decompress one or more concatenated Zstandard frames (RFC 8878) in pure Python."""
+    return b"".join(_iter_decompress(data))
+
+
+class _PureZstdStream(io.RawIOBase):
+    """Block-streaming pure-Python Zstandard reader."""
+
+    def __init__(self, data):
+        self._iter = _iter_decompress(data)
+        self._buf = b""
+        self._pos = 0
+
+    def readable(self):
+        return True
+
+    def readinto(self, b):
+        if self._iter is None:
+            return 0
+        while self._pos >= len(self._buf):
+            try:
+                self._buf = next(self._iter)
+                self._pos = 0
+            except StopIteration:
+                self._iter = None
+                self._buf = b""
+                return 0
+        view = memoryview(b).cast("B")
+        take = min(len(view), len(self._buf) - self._pos)
+        view[:take] = self._buf[self._pos:self._pos + take]
+        self._pos += take
+        return take
+
+    def close(self):
+        try:
+            if self._iter is not None:
+                self._iter.close()
+                self._iter = None
+        finally:
+            self._buf = b""
+            super().close()
 
 
 @contextlib.contextmanager
@@ -684,19 +920,29 @@ def open_zstd(path):
         with _pyzstd.open(path, "rb") as stream:
             yield stream
         return
-    cli = shutil.which("zstd") or shutil.which("unzstd")
+    lib = _load_libzstd()
+    if lib is not None:
+        with path.open("rb") as raw, _LibZstdStream(lib, raw) as stream:
+            yield io.BufferedReader(stream, buffer_size=131072)
+        return
+    cli = _find_zstd_cli()
     if cli:
         flag = "-c" if Path(cli).stem.lower() == "unzstd" else "-dc"
-        proc = subprocess.Popen([cli, flag, "--", str(path)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         try:
-            yield proc.stdout
-        finally:
-            if proc.stdout:
-                proc.stdout.close()
+            proc = subprocess.Popen([cli, flag, "--", str(path)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        except OSError:
+            proc = None
+        if proc is not None:
             try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait()
-        return
-    yield io.BytesIO(decompress(path.read_bytes()))
+                yield proc.stdout
+            finally:
+                if proc.stdout:
+                    proc.stdout.close()
+                try:
+                    proc.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+            return
+    with _PureZstdStream(path.read_bytes()) as stream:
+        yield io.BufferedReader(stream, buffer_size=131072)

@@ -123,11 +123,16 @@ class Collector:
             # Keep up to 441 chars so long first prompts still retain their opening without storing huge dumps.
             self.keep[id(self.album.events[-1])] = text if len(text) <= 440 else text[:441]
         return result
-    def finish(self, facts):
+    def finish(self, facts, return_records=False):
         excluded = set() if facts['includeBatches'] else session_flags(self.album.events)
-        records = [(e[0], e[1], e[3], self.keep.get(id(e))) for e in self.album.events if e[1:3] not in excluded]
+        entries = [e for e in self.album.events if e[1:3] not in excluded]
+        records = [(e[0], e[1], e[3], self.keep.get(id(e))) for e in entries]
         if len(records) != facts['count']:
             raise ValueError('统计与回忆的记录数不一致')
         result = make_chapters(facts, records)
+        if return_records:
+            rich = [(e[0], e[1], e[2], self.keep.get(id(e))) for e in entries]
+            self.keep.clear()
+            return (*result, rich)
         self.keep.clear()
         return result

@@ -56,12 +56,13 @@ def read_portable(reader, files):
         print('已跳过 %d 条格式不完整或标签不合规的记录。'%invalid,file=sys.stderr)
     return {k:dict(v) for k,v in reader.audit.items() if v},names
 
-def gather(name,year,until,selected=None,chatgpt=None,jsonl=None,progress=None,batches=False,memories=False,home=None):
+def gather(name,year,until,selected=None,chatgpt=None,jsonl=None,progress=None,batches=False,memories=False,home=None,return_records=False):
     home=Path.home() if home is None else Path(home)
     a=accounting.Album(year,until)
     picker=Collector(a) if memories else None
     receive=picker.message if picker else a.message
-    reader=Reader(home,receive,imported=chatgpt,appdata=platform_data(home),metering=a.usage,modeling=a.label)
+    since=a.start-172800
+    reader=Reader(home,receive,imported=chatgpt,appdata=platform_data(home),metering=a.usage,modeling=a.label,since=since)
     names={}
     if jsonl:
         if selected or chatgpt:raise ValueError('--jsonl 只读指定文件，不能与 --sources 或 --chatgpt 混用')
@@ -73,7 +74,15 @@ def gather(name,year,until,selected=None,chatgpt=None,jsonl=None,progress=None,b
     try:
         if names:accounting.SOURCES={**old,**names}
         facts=a.generate(name,reader.workspace,audit,batches)
+        if picker and facts:
+            if return_records:
+                extracts,scenes,records=picker.finish(facts,return_records=True)
+                return facts,audit,extracts,scenes,(records,dict(reader.workspace),dict(accounting.SOURCES))
+            extracts,scenes=picker.finish(facts)
+        else:
+            extracts,scenes=None,None
     finally:
         accounting.SOURCES=old
-    extracts,scenes=picker.finish(facts) if picker and facts else (None,None)
+    if return_records:
+        return facts,audit,extracts,scenes,None
     return facts,audit,extracts,scenes
