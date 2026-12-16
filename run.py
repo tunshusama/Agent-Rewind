@@ -22,12 +22,15 @@ from verify import check
 
 ROOT = Path(__file__).resolve().parent
 DATA_TAG = re.compile(r'(<script id="data" type="application/json">)(.*?)(</script>)', re.S)
-ATTITUDE_CUE = re.compile(
-    r"[!！]|你|这版|这个|效果|结果|满意|喜欢|不错|挺好|很好|真好|绝了|神了|牛|赞|救命|救大命|厉害|棒|爱了|"
-    r"通了|明白|清晰|清楚|到位|惊艳|靠谱|给力|感谢|谢谢|辛苦|完美|舒服|顺滑|好用|对味|一步到位|"
-    r"乱|错|丑|差|慢|卡|傻|蠢|坑|崩|烦|晕|无语|离谱|不行|不对|重来|算了|别|怎么又|没用|胡说|瞎|漏|忘了|失望|敷衍|难看|废|"
-    r"\b(?:nice|good|great|love|awesome|perfect|thanks|thank|helpful|amazing|brilliant|nailed|clean|solid|"
-    r"wrong|bad|ugly|broken|worse|horrible|awful|terrible|stupid|useless|missed|forgot|ignored|hallucinat|mess)\b",
+PRAISE_CUE = re.compile(
+    r"满意|喜欢|不错|挺好|很好|真好|太好|绝了|神了|牛|赞|救命|救大命|厉害|棒|爱了|真强|太强|好强|超强|"
+    r"通了|跑通|明白|清晰|清楚|到位|惊艳|靠谱|给力|感谢|谢谢|多谢|辛苦|帮大忙|完美|舒服|顺滑|丝滑|好用|好看|漂亮|对味|懂我|一步到位|真省心|稳了|"
+    r"\b(?:nice|good|great|love|awesome|perfect|thanks|thank|helpful|amazing|brilliant|nailed|clean|solid|worked|spot on|impressive)\b",
+    re.I,
+)
+CRIT_CUE = re.compile(
+    r"乱改|太乱|越改越乱|太丑|好丑|丑|太差|很差|太烂|太慢|太卡|傻|蠢|坑|崩|烦|无语|离谱|不行|不对|重来|怎么又|没用|胡说|瞎编|瞎扯|漏了|忘了|失望|敷衍|难看|糟糕|气死|"
+    r"\b(?:wrong|bad|ugly|broken|worse|horrible|awful|terrible|stupid|useless|missed|forgot|ignored|hallucinat|mess|annoying)\b",
     re.I,
 )
 PHRASE_SET = {p.lower() for p in PHRASES}
@@ -360,7 +363,8 @@ def validate_inputs(args):
 
 def build_candidates(records, workspace, all_names, limit=240):
     seen = set()
-    priority = []
+    praise_pool = []
+    crit_pool = []
     general = []
     short_lines = []
     ws_stats = {}
@@ -389,25 +393,37 @@ def build_candidates(records, workspace, all_names, limit=240):
         if 4 <= len(text) <= 22:
             short_lines.append(text)
         line = f"{moment.strftime('%Y-%m-%d')} {all_names.get(key, key)}: {text}"
-        if ATTITUDE_CUE.search(text):
-            priority.append(line)
+        is_p = bool(PRAISE_CUE.search(text))
+        is_c = bool(CRIT_CUE.search(text))
+        if is_p and not is_c:
+            praise_pool.append(line)
+        elif is_c:
+            crit_pool.append(line)
         else:
             general.append(line)
 
     def pick_evenly(items, count):
+        if count <= 0 or not items:
+            return []
         if len(items) <= count:
-            return items
+            return list(items)
         step = len(items) / count
         return [items[int(i * step)] for i in range(count)]
 
-    chosen = pick_evenly(priority, limit)
+    # Balance praise and criticism quotas so frequent corrections never drown out rare praise.
+    half = limit // 2
+    p_take = pick_evenly(praise_pool, min(len(praise_pool), max(half, limit - len(crit_pool))))
+    c_take = pick_evenly(crit_pool, min(len(crit_pool), limit - len(p_take)))
+    chosen = p_take + c_take
     if len(chosen) < limit and general:
         chosen.extend(pick_evenly(general, limit - len(chosen)))
     workspaces = [
         dict(folder=name, days=len(info["days"]), inputs=info["inputs"], samples=info["samples"])
         for name, info in sorted(ws_stats.items(), key=lambda kv: (-len(kv[1]["days"]), -kv[1]["inputs"], kv[0]))[:10]
     ]
-    return dict(attitude_matches=len(priority), returned=len(chosen), candidates=chosen,
+    return dict(attitude_matches=len(praise_pool) + len(crit_pool),
+                praise_matches=len(praise_pool), criticism_matches=len(crit_pool),
+                returned=len(chosen), candidates=chosen,
                 workspaces=workspaces, short_lines=pick_evenly(short_lines, 40))
 
 

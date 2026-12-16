@@ -324,9 +324,9 @@ class TemplateTests(unittest.TestCase):
         self.assertEqual(meta['agents'], ['Codex'])
         self.assertEqual(meta['inputs'], 3)
         self.assertEqual(meta['warnings'], {})
-        # Regex misses colloquial praise/criticism -> needs_llm.feedback AND single-pass llm_context are returned
+        # Regex catches colloquial praise (<3) and misses criticism -> needs_llm.feedback AND single-pass llm_context are returned
         self.assertIn('needs_llm', meta)
-        self.assertEqual(meta['needs_llm']['feedback']['praise_samples'], 0)
+        self.assertEqual(meta['needs_llm']['feedback']['praise_samples'], 1)
         self.assertEqual(meta['needs_llm']['feedback']['criticism_samples'], 0)
         self.assertIn('llm_context', meta)
         inline_joined = '\n'.join(meta['llm_context']['candidates'])
@@ -356,7 +356,7 @@ class TemplateTests(unittest.TestCase):
         }, ensure_ascii=False)
         patched = self.run_cli('--patch', str(out_html), '--patch-json', patch_json)
         self.assertTrue(patched['patched'] and patched['verified'])
-        self.assertEqual(patched['chapters'], meta['chapters'] + 2)
+        self.assertEqual(patched['chapters'], meta['chapters'] + 1)
         self.assertEqual(patched['review']['praise'], ['救大命了，这版终于对味了！'])
         self.assertEqual(patched['review']['criticism'], ['越改越乱了，回到上一版吧。'])
         html_text = out_html.read_text(encoding='utf-8')
@@ -567,6 +567,38 @@ fs.writeFileSync(path.join(dir, '04_after_bad.jsonl.zst'), zlib.zstdCompressSync
         html_text = out_html.read_text(encoding='utf-8')
         self.assertIn('多帧压缩也能一次读全', html_text)
         self.assertNotIn('SUBAGENT-SHOULD-SKIP', html_text)
+
+    def test_praise_recall_and_balanced_candidates(self):
+        # 260 neutral/critical prompts with "你/这个" + only 3 praises -> praises must be detected AND preserved in llm_context
+        rows = []
+        for i in range(180):
+            rows.append(dict(id=f'n{i}', agent='Codex', session='s1', timestamp=f'2025-03-{(i%20)+1:02d}T10:{i%60:02d}:00+00:00',
+                             text=f'你帮我看看这个第 {i} 号文件里的配置为什么没生效', role='user'))
+        for i in range(80):
+            rows.append(dict(id=f'c{i}', agent='Codex', session='s2', timestamp=f'2025-04-{(i%20)+1:02d}T11:{i%60:02d}:00+00:00',
+                             text=f'第 {i} 处排版太丑了，完全不对，请重改', role='user'))
+        # False-positive traps that must NOT count as praise
+        for idx, trap in enumerate(['请把这个页面改得非常好看', '帮我写一封非常感谢客户的邮件', 'this looks good, but it is broken']):
+            rows.append(dict(id=f't{idx}', agent='Codex', session='s3', timestamp=f'2025-05-01T09:0{idx}:00+00:00',
+                             text=trap, role='user'))
+        # 2 natural praises caught by regex + 1 subtle colloquial praise for LLM
+        rows.append(dict(id='p1', agent='Codex', session='s4', timestamp='2025-05-02T10:00:00+00:00', text='太强了，一次就跑通了！', role='user'))
+        rows.append(dict(id='p2', agent='Codex', session='s4', timestamp='2025-05-02T10:05:00+00:00', text='谢谢，这版非常清晰！', role='user'))
+        rows.append(dict(id='p3', agent='Codex', session='s4', timestamp='2025-05-02T10:10:00+00:00', text='这回真省心，直接搞定', role='user'))
+        self.rows('praise_balance.jsonl', rows)
+
+        out = self.folder / 'praise_balance.html'
+        meta = self.run_cli('--year', '2025', '--jsonl', str(self.folder / 'praise_balance.jsonl'), '--out', str(out))
+        data = json.loads(out.read_text(encoding='utf-8').split('<script id="data" type="application/json">')[1].split('</script>')[0])
+        # Regex caught the 2 explicit praises and rejected all 3 traps
+        self.assertEqual(data['feedback']['totals']['praise'], 2)
+        self.assertEqual(data['feedback']['totals']['criticism'], 80)
+        # Because praise_samples < 3, needs_llm.feedback fires AND all 3 praise candidates survive 260 noisy rows!
+        self.assertIn('feedback', meta['needs_llm'])
+        joined = '\n'.join(meta['llm_context']['candidates'])
+        self.assertIn('太强了，一次就跑通了', joined)
+        self.assertIn('谢谢，这版非常清晰', joined)
+        self.assertIn('这回真省心，直接搞定', joined)
 
 
 if __name__ == '__main__':
