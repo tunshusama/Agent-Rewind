@@ -1,12 +1,13 @@
 installChapters();
-const openArchive=btn('unseal','打开档案 ↓','link');
+let openArchive;
+onLanguage(()=>{openArchive=btn('unseal',L('打开档案 ↓','Open archive ↓'),'link')});
 const pages={
  cover:openingContent,first:firstContent,
  notebook:()=>'',voice:()=>'',
  rhythm(){
   const [left,right]=monthNotes(-1);
   return '<div class="orbit"><aside class="edge-note late">'+left+'</aside>'+
-   '<div class="dial"><canvas class="show" aria-label="点击圆环查看各月的输入量"></canvas><div id="center" class="ui-center">'+calendarCenter(-1)+'</div><div class="day-hint" hidden></div></div>'+
+   '<div class="dial"><canvas class="show" aria-label="'+L('点击圆环查看各月的输入量','Explore monthly prompts')+'"></canvas><div id="center" class="ui-center">'+calendarCenter(-1)+'</div><div class="day-hint" hidden></div></div>'+
    '<aside class="edge-note late">'+right+'</aside></div><p class="late calendar-story">'+calendarStory(-1)+'</p>'
  },
  band:lineup,
@@ -31,59 +32,59 @@ const pages={
     '<svg aria-hidden="true" class="stat-wave" viewBox="0 0 250 90" preserveAspectRatio="none" fill="none" stroke="currentColor">'+strands+'</svg>'
   }
   const slips=[f.newProjects,f.returned,f.favoriteDays].map((n,i)=>btn('project'+i,
-   '<b>'+['仅一天使用','多天使用','最常用的项目'][i]+'</b><span><strong>'+n+'</strong> '+(i===2?'天':'个')+'</span>'+projectArt(i),'slip tilt','style="--digits:'+String(n).length+'"')).join('');
+   '<b>'+[L('仅一天使用','One day'),L('多天使用','Revisited'),L('最常用的项目','Most active')][i]+'</b><span><strong>'+n+'</strong> '+(i===2?L('天','days'):L('个',''))+'</span>'+projectArt(i),'slip tilt','style="--digits:'+String(n).length+'"')).join('');
   const bays=seq(13,i=>{
    const annual=i===6;
    const tone=['#8d99c3','#bdd4ff','#535e93','#a4aaff','#e2e8f5','#8592e7','#ff572e','#cddfff','#8c9ad3','#565e9c','#86d9ce','#aff2df','#a2b2dc'][i];
    return '<span class="case-slot"><span class="case-spine'+(annual?' annual':'')+'" style="--paper:'+tone+';--h:'+ [83,86,86,91,88,91,100,91,88,84,89,89,84][i]+'%">'+
     '<i>'+(annual?'✦':pad(i<6?i+1:i))+'</i><em>'+(annual?f.year:'')+'</em></span></span>'
   });
-  return '<div class="archive-head"><h1>今年，你打开了 <span class="archive-total">'+fmt(f.projects)+'</span> 个项目文件夹</h1><p id="detail" class="ui-detail" aria-live="polite">'+openArchive+'</p></div>'+
-   btn('extract','<span aria-hidden="true" class="archive-wall">'+bays+'</span>','archive-rack','aria-label="抽出年度档案"')+
+  return '<div class="archive-head"><h1>'+L('今年，你打开了','You opened')+' <span class="archive-total">'+fmt(f.projects)+'</span> '+L('个项目文件夹','project folders')+'</h1><p id="detail" class="ui-detail" aria-live="polite">'+openArchive+'</p></div>'+
+   btn('extract','<span aria-hidden="true" class="archive-wall">'+bays+'</span>','archive-rack','aria-label="'+L('抽出年度档案','Open project archive')+'"')+
    '<div class="case-flight" aria-hidden="true"><div class="case-edge">✦<em>'+f.year+'</em></div><div class="case-cover"><b>✦</b><span>'+f.year+'</span></div></div>'+
    '<div class="folder" inert><div class="folder-back"></div>'+slips+'<div class="folder-lip">'+burst+'</div></div>'
  },
  tokens(){
   const bill='<div class="letterhead">'+burst+'<b>'+f.year+'</b></div>'+
-    [['输入',t.input],['其中，缓存读取',t.cached],['输出',t.output],['合计',t.total]].map(([k,v])=>'<div class="entry">'+k+'<b>'+fmt(v)+'</b></div>').join('')+
-    '<i class="barcode"></i><span>查看用量明细　↗</span>';
+    [[L('输入','Input'),t.input],[L('其中，缓存读取','Cached'),t.cached],[L('输出','Output'),t.output],[L('合计','Total'),t.total]].map(([k,v])=>'<div class="entry">'+k+'<b>'+fmt(v)+'</b></div>').join('')+
+    '<i class="barcode"></i><span>'+L('查看用量明细　','View usage ')+'↗</span>';
   const unitText=unit[0];
-  const scope='用量覆盖 '+fmt(t.measured)+' / '+fmt(f.rooms)+' 段对话';
-  return '<div class="machine-slot"><div class="roller"></div>'+btn('tokens',bill,'paper','aria-label="查看用量明细"')+'</div>'+
-   '<div class="bill-copy"><p class="kicker">年度用量</p><h1 class="sum show" style="--digits:'+String(total).length+'">'+number(total)+'<em>'+unitText+'</em><span>Tokens</span></h1>'+
+  const scope=L('用量覆盖 ','Coverage: ')+fmt(t.measured)+' / '+fmt(f.rooms)+L(' 段对话',' chats');
+  return '<div class="machine-slot"><div class="roller"></div>'+btn('tokens',bill,'paper','aria-label="'+L('查看用量明细','View usage')+'"')+'</div>'+
+   '<div class="bill-copy"><p class="kicker">'+L('年度用量','Token usage')+'</p><h1 class="sum show" style="--digits:'+String(total).length+'">'+number(total)+'<em>'+unitText+'</em><span>Tokens</span></h1>'+
    '<div class="measure late"><span>'+scope+'</span>'+
-   (cache===null?'':'<span>'+line('缓存读取占输入的 '+cache+'%')+'</span>')+'</div>'+save()+'</div>'+receiptBars()
+   (cache===null?'':'<span>'+line(L('缓存读取占输入的 ','Cached input: ')+cache+'%')+'</span>')+'</div>'+save()+'</div>'+receiptBars()
  },
  topics(){
   return '<div class="subject"><p>'+esc(words.topics)+'</p><h1 class="show">'+
-    (topics.length>1?btn('subjects','<span id="subject"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l8 8 8-8"/></svg>','subject-button','aria-haspopup="dialog" title="查看全部话题"'):'<span id="subject"></span>')+'</h1></div><div id="halves" class="late"></div>'+
-    '<div class="flow-tools late">'+(topics.length>1?btn('cycle','下一个 ↻','link')+btn('zoom','只看这条','link','aria-pressed="false"'):'')+
+    (topics.length>1?btn('subjects','<span id="subject"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l8 8 8-8"/></svg>','subject-button','aria-haspopup="dialog" title="'+L('查看全部话题','All topics')+'"'):'<span id="subject"></span>')+'</h1></div><div id="halves" class="late"></div>'+
+    '<div class="flow-tools late">'+(topics.length>1?btn('cycle',L('下一个 ↻','Next ↻'),'link')+btn('zoom',L('只看这条','Isolate'),'link','aria-pressed="false"'):'')+
     '</div>'+
-    '<div class="river show"><canvas aria-label="横轴上下对称显示各话题的每月输入数"></canvas><div id="tip" class="ui-tip" hidden></div><i class="river-guide" hidden></i></div>'+
-    '<div class="scale late">'+seq(12,i=>'<span>'+pad(i+1)+'月</span>')+'</div>'
+    '<div class="river show"><canvas aria-label="'+L('横轴上下对称显示各话题的每月输入数','Monthly prompts by topic mirrored across the timeline')+'"></canvas><div id="tip" class="ui-tip" hidden></div><i class="river-guide" hidden></i></div>'+
+    '<div class="scale late">'+seq(12,i=>'<span>'+monthLabel(i,true,'')+'</span>')+'</div>'
  },
  night(){
   const n=f.late,rate=f.nightCount/f.count*100,late=+n.time.slice(0,2)<4;
-  return '<div class="memory"><p>'+date(n.date)+'，'+(late?'凌晨':'深夜')+'</p><h1 class="show">'+esc(n.time)+'</h1>'+
-   note('那晚，你还在和 '+r.lateAgent+(n.topic?' 聊'+n.topic+'。':' 对话。'))+
-   '<div class="clock-note late"><small>全年有 '+rate.toFixed(1)+'% 的输入发生在凌晨</small>'+
-    (hasHours?btn('hours','看全天分布 ↗','link hours-link'):'')+'</div></div>'+
-   '<div class="lampshade show">'+sheet('lampWire','<path d="M97 90.7 Q128 91 139 93 T180 106" fill="none" stroke="#111010" stroke-width="1.46"/>','0 0 100 100')+btn('lamp',art('lamp'),'lamp tilt','aria-label="切换台灯" aria-pressed="true"')+'</div>'
+  return '<div class="memory"><p>'+date(n.date)+L('，',', ')+(late?L('凌晨','early morning'):L('深夜','late night'))+'</p><h1 class="show">'+esc(n.time)+'</h1>'+
+   note(L('那晚，你还在和 ','You were talking to ')+r.lateAgent+(n.topic?L(' 聊',' about ')+topicLabel(n.topic)+L('。','.'):L(' 对话。','.')))+
+   '<div class="clock-note late"><small>'+L('全年有','This year,')+' '+rate.toFixed(1)+'% '+L('的输入发生在凌晨','of prompts came before 4 am')+'</small>'+
+    (hasHours?btn('hours',L('看全天分布 ↗','By hour ↗'),'link hours-link'):'')+'</div></div>'+
+   '<div class="lampshade show">'+sheet('lampWire','<path d="M97 90.7 Q128 91 139 93 T180 106" fill="none" stroke="#111010" stroke-width="1.46"/>','0 0 100 100')+btn('lamp',art('lamp'),'lamp tilt','aria-label="'+L('切换台灯','Toggle lamp')+'" aria-pressed="true"')+'</div>'
  },
  phrase(){
   const question=esc(s.lines.phrase||words.guess);
-  if(!revealed)return scenery+flightKeys()+'<div class="guess"><p>'+question+'</p><h1 class="late">你单独发了 '+fmt(r.times)+' 次。</h1></div>'+
-    btn('reveal',art('keycap')+'<span><strong><svg aria-hidden="true" viewBox="0 0 80 112" style="display:block;width:.8em;height:1.12em" fill="currentColor"><path d="M18 36 C20 13 62 12 62 35 C62 52 40 50 40 67" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round"/><circle cx="40" cy="91" r="9"/></svg></strong><u>按下揭晓</u></span>','mystery tilt show','aria-label="按下揭晓"');
+  if(!revealed)return scenery+flightKeys()+'<div class="guess"><p>'+question+'</p><h1 class="late">'+L('你单独发了','You sent this')+' '+fmt(r.times)+' '+L('次。','times.')+'</h1></div>'+
+    btn('reveal',art('keycap')+'<span><strong><svg aria-hidden="true" viewBox="0 0 80 112" style="display:block;width:.8em;height:1.12em" fill="currentColor"><path d="M18 36 C20 13 62 12 62 35 C62 52 40 50 40 67" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round"/><circle cx="40" cy="91" r="9"/></svg></strong><u>'+L('按下揭晓','Reveal')+'</u></span>','mystery tilt show','aria-label="'+L('按下揭晓','Reveal')+'"');
   return scenery+auroraAnswer()
  },
  end(){
   cardBack=false;
-  return '<div class="collect tilt show"><div class="serial">'+stamp+'AGENT REWIND · '+f.year+btn('flip','翻面 ↻','flipKey','aria-label="翻到全年日历" aria-pressed="false"')+'<span>№ '+pad(['band','duo','loop','deep','scout','solo','free','debut'].indexOf(p.id)+1)+'</span></div>'+
-   '<div class="pin">'+art('pin-'+p.id)+'</div><div class="identity"><small>你的年度 AI 人格</small><h1 style="--chars:'+hero.length+'">'+esc(hero)+'</h1>'+
+  return '<div class="collect tilt show"><div class="serial">'+stamp+'AGENT REWIND · '+f.year+btn('flip',L('翻面 ↻','Flip ↻'),'flipKey','aria-label="'+L('翻到全年日历','Show calendar')+'" aria-pressed="false"')+'<span>№ '+pad(['band','duo','loop','deep','scout','solo','free','debut'].indexOf(p.id)+1)+'</span></div>'+
+   '<div class="pin">'+art('pin-'+p.id)+'</div><div class="identity"><small>'+L('你的年度 AI 人格','Your AI persona')+'</small><h1 style="--chars:'+hero.length+'">'+esc(hero)+'</h1>'+
    '<p>'+esc(reason)+'</p>'+awardFacts()+'<b id="quote" class="ui-quote"></b></div><div class="calendar-back" hidden></div></div>'+
-   '<div class="options late">'+btn('preview','预览海报','cta previewKey','aria-haspopup="dialog"')+btn('save','保存 ↓','link')+btn('again','再看一遍 ↻','link')+'</div><p class="farewell">'+esc(s.lines.end||words.end)+'</p>'
+   '<div class="options late">'+btn('preview',L('预览海报','Preview'),'cta previewKey','aria-haspopup="dialog"')+btn('save',L('保存 ↓','Save ↓'),'link')+btn('again',L('再看一遍 ↻','Replay ↻'),'link')+'</div><p class="farewell">'+esc(s.lines.end||words.end)+'</p>'
  },
- work:()=>'<p>年度代表作</p><h1 class="show">'+esc(r.work)+'</h1>'
+ work:()=>'<p>'+L('年度代表作','Your highlight')+'</p><h1 class="show">'+esc(r.work)+'</h1>'
 };
 let anim,hold,waking,turn;
 // Transfer only the painted surface. Moving the original canvases preserves their pixels
@@ -171,8 +172,8 @@ function options(){
 function allRails(){
  stopTour();
  const data=railData(),sum=f[key].count;
- $('#more').innerHTML='<h2 id="heading">'+date(f[key].date)+' 的搭档</h2>'+
- data.map(([name,n],i)=>'<button class="line-row" data-rail="'+i+'" aria-pressed="'+(i===focusIndex)+'"><span>'+esc(name)+'</span><b>'+fmt(n)+' 条　'+(n*100/sum).toFixed(1)+'%</b><i style="background:'+railColors[i%railColors.length]+';width:'+n*100/sum+'%"></i></button>').join('');
+ $('#more').innerHTML='<h2 id="heading">'+date(f[key].date)+' '+L('的搭档',' · Agents')+'</h2>'+
+ data.map(([name,n],i)=>'<button class="line-row" data-rail="'+i+'" aria-pressed="'+(i===focusIndex)+'"><span>'+esc(name)+'</span><b>'+fmt(n)+L(' 条　',' prompts · ')+(n*100/sum).toFixed(1)+'%</b><i style="background:'+railColors[i%railColors.length]+';width:'+n*100/sum+'%"></i></button>').join('');
  for(const button of drawer.querySelectorAll('[data-rail]'))button.onclick=()=>{
   selectRail(+button.dataset.rail);drawer.close()
  };
@@ -185,13 +186,13 @@ function details(type){
  const value=a=>tokens?a.input+a.output:a.count;
  const list=agents.filter(a=>!tokens||a.measured).sort((a,b)=>value(b)-value(a));
  const report=info?
-  '<button class="paperBtn" id="editMany">改改文字</button><p>数据截至 '+esc(f.asOf)+'</p><p>仅计本地有效输入。雪山峰高表示当月榜首的输入量。缓存计入输入用量，话题可重叠。凌晨指 00:00 至 03:59。</p>'+
-  '<p>滚轮或方向键翻页。C 目录，A 连播，M 声音。'+(document.fullscreenEnabled?'F 全屏。':'')+(hasQuotes?'P 隐藏原文，文件仍保留摘录。':'')+'</p>'+
-  '<p>配乐 · '+esc(score.dataset.name)+'</p>'+
-  (f.year===2026?'<details class="yearart"><summary>年度印花 · 2026 版</summary><p>全员共用的年度印花，与个人使用记录无关。月份标的是事件，图案是创作联想。</p>'+payload.yearArt.map(([id,what,title,copy,url])=>'<article>'+seal(id)+'<h3>'+esc(what)+'</h3><strong>'+esc(title)+'</strong><div>'+esc(copy)+'</div><small>'+esc(url)+'</small></article>').join('')+'</details>':'')+
-  '<details><summary>图标与代码许可</summary><pre>'+esc($('#marklicense').content.textContent)+'</pre></details><details><summary>配乐署名</summary><pre>'+esc($('#credit').content.textContent)+'</pre></details><details><summary>Anton 与中文字体授权</summary><pre>'+esc($('#license').content.textContent)+'</pre></details>':
-  list.map(a=>'<article>'+esc(a.name)+'<b>'+fmt(value(a))+'</b><i style="width:'+100*value(a)/Math.max(value(list[0]),1)+'%"></i><small>'+(tokens?'输入 '+fmt(a.input)+' · 输出 '+fmt(a.output)+'<br>缓存 '+fmt(a.cached):a.days+' 天 · '+a.rooms+' 段对话')+'</small></article>').join('');
- $('#more').innerHTML='<h2 id="heading">'+(info?'关于光轨':tokens?'Tokens 明细':'全部搭档')+'</h2>'+report;
+  '<button class="paperBtn" id="editMany">'+L('改改文字','Edit text')+'</button><p>'+L('数据截至','Through')+' '+esc(f.asOf)+'</p><p>'+L('仅计本地有效输入。雪山峰高表示当月榜首的输入量。缓存计入输入用量，话题可重叠。凌晨指','Local prompts only. Peaks show each monthly leader’s count. Input includes cached reads. Topics may overlap. Early morning runs from')+' 00:00 '+L('至','to')+' 03:59'+L('。','.')+'</p>'+
+  '<p>'+L('滚轮或方向键翻页。C 目录，A 连播，M 声音。','Scroll or use arrows. C chapters, A autoplay, M sound. ')+(document.fullscreenEnabled?L('F 全屏。','F full screen. '):'')+(hasQuotes?L('P 隐藏原文，文件仍保留摘录。','P hides text without deleting it.'):'')+'</p>'+
+  '<p>'+L('配乐','Music')+' · '+esc(score.dataset.name)+'</p>'+
+  (f.year===2026?'<details class="yearart"><summary>'+L('年度印花 · 2026 版','2026 prints')+'</summary><p>'+L('全员共用的年度印花，与个人使用记录无关。月份标的是事件，图案是创作联想。','These prints mark events throughout the year and are independent of your history.')+'</p>'+annualPrints().map(([id,what,title,copy,url])=>'<article>'+seal(id)+'<h3>'+esc(what)+'</h3><strong>'+esc(title)+'</strong><div>'+esc(copy)+'</div><small>'+esc(url)+'</small></article>').join('')+'</details>':'')+
+  '<details><summary>'+L('图标与代码许可','Icons and code')+'</summary><pre>'+esc($('#marklicense').content.textContent)+'</pre></details><details><summary>'+L('配乐署名','Music credits')+'</summary><pre>'+esc($('#credit').content.textContent)+'</pre></details><details><summary>Anton '+L('与中文字体授权','and Chinese font licenses')+'</summary><pre>'+esc($('#license').content.textContent)+'</pre></details>':
+  list.map(a=>'<article>'+esc(a.name)+'<b>'+fmt(value(a))+'</b><i style="width:'+100*value(a)/Math.max(value(list[0]),1)+'%"></i><small>'+(tokens?L('输入 ','Input ')+fmt(a.input)+L(' · 输出 ',' · Output ')+fmt(a.output)+'<br>'+L('缓存','Cached')+' '+fmt(a.cached):a.days+L(' 天 · ',' days · ')+a.rooms+L(' 段对话',' chats'))+'</small></article>').join('');
+ $('#more').innerHTML='<h2 id="heading">'+(info?L('关于光轨','About Rewind'):tokens?L('Tokens 明细','Token details'):L('全部搭档','All agents'))+'</h2>'+report;
  if(info)$('#editMany').onclick=openWriting;
  drawer.showModal();drawer.scrollTop=0;stage.classList.add('away')
 }
@@ -206,7 +207,7 @@ drawer.onclick=e=>{
 $('#mode').onclick=()=>{
  const dark=stage.toggleAttribute('data-dark');darkPlate();
  $('#mode').setAttribute('aria-pressed',dark);
- $('#mode').setAttribute('aria-label',dark?'切换印刷色':'切换暗场');
+ $('#mode').setAttribute('aria-label',dark?L('切换印刷色','Light mode'):L('切换暗场','Dark mode'));
  if(performanceScene)performanceScene.draw(reduce.matches?7000:liveNow()-clockStart);
  if(key==='rhythm')ring();
  if(key==='topics'){streamState.staticDrawn=false;drawStream(7000)}
@@ -405,4 +406,5 @@ window.addEventListener('resize',()=>{
  })
 });
 reduce.addEventListener('change',()=>show(pos));
+installLanguage();
 show(0);

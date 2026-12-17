@@ -9,14 +9,14 @@ const playhead=()=>Number.isFinite(score.currentTime)?score.currentTime:0;
 const passageStart=()=>order.slice(0,pos).reduce((sum,id)=>sum+cueList(id).total,0);
 function syncGain(){
  gainControl.value=Math.round(playbackGain*100);
- levelReadout.textContent=muted?'静音':gainControl.value+'%';
+ levelReadout.textContent=muted?L('静音','Muted'):gainControl.value+'%';
  gainControl.setAttribute('aria-valuetext',levelReadout.textContent)
 }
 function syncSound(){
  playing=needsSound&&!score.paused;
  $('#sound').setAttribute('aria-pressed',playing);
  $('#trackName').setAttribute('aria-busy',!!mix);
- $('#sound').setAttribute('aria-label',tourPaused?(resumeSound?'继续时静音':'继续时播放声音'):playing?'暂停声音':'播放声音');
+ $('#sound').setAttribute('aria-label',tourPaused?(resumeSound?L('继续时静音','Mute on resume'):L('继续时播放声音','Play on resume')):playing?L('暂停声音','Pause music'):L('播放声音','Play music'));
  syncGain()
 }
 function applyGain(){

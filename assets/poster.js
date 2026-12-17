@@ -66,7 +66,7 @@ async function poster(previewOnly=false){
  }
  function winners(cx,y){
   const cols=land?460:458;
-  const entries=[['年度 Agent',topLabel(agentRows)],['年度模型',topLabel(knownModels)]];
+  const entries=[[L('年度 Agent','Top Agent'),topLabel(agentRows)],[L('年度模型','Top model'),topLabel(knownModels)]];
   line(cx-cols,y-60,cx+cols,y-60,'#9b67497d',2);
   line(cx,y-33,cx,y+60,'#9b67497d',2);
   for(let i=0;i<2;i++){
@@ -96,7 +96,7 @@ async function poster(previewOnly=false){
   const badge=$('#art-pin-'+p.id),ww=hh*badge.naturalWidth/badge.naturalHeight;
   g.drawImage(badge,px-ww/2,py-hh/2,ww,hh);g.restore();
   const base=land?333:900;
-  write('我的年度 AI 人格',cx,base,land?40:37);
+  write(L('我的年度 AI 人格','My AI persona'),cx,base,land?40:37);
   write(hero,cx,base+(land?190:168),land?163:144,'#c53619',undefined,land?1005:940);
   write(reason,cx,base+(land?285:256),land?39:37,ink,undefined,land?945:926);
   winners(cx,base+(land?414:355));
@@ -118,20 +118,20 @@ async function poster(previewOnly=false){
   g.lineTo(-324,420);g.closePath();g.fill();g.restore();
   heading(-267,-322);write('✦',234,-318,71,orange);
   g.setLineDash([9,6]);line(-266,-268,266,-268,ink,2);g.setLineDash([]);
-  for(const [i,[label,n]] of [['输入',t.input],['其中缓存读取',t.cached],['输出',t.output],['合计',t.total]].entries()){
+  for(const [i,[label,n]] of [[L('输入','Input'),t.input],[L('其中缓存读取','Cached'),t.cached],[L('输出','Output'),t.output],[L('合计','Total'),t.total]].entries()){
    const y=-173+i*96+(i===3?20:0);
    if(i===3)line(-266,y-74,266,y-74,'#78462485',1.8);
    write(label,-266,y,i===1?25:32,i===1?'#754a38':ink,undefined,195,'left');
    write(fmt(n),266,y,33,ink,mono,302,'right')
   }
   for(let i=0;i<80;i++)rect(-262+6.6*i,209,1+(13*i*i%5),88,ink);
-  write('用量覆盖 '+fmt(t.measured)+' / '+fmt(f.rooms)+' 段对话',0,355,26,'#5c4739');
+  write(L('用量覆盖 ','Coverage: ')+fmt(t.measured)+' / '+fmt(f.rooms)+L(' 段对话',' chats'),0,355,26,'#5c4739');
   g.restore();
   const x=960;
-  write('你的年度用量',x,219,47,paper,undefined,826,'left');
+  write(L('你的年度用量','Your token usage'),x,219,47,paper,undefined,826,'left');
   write(total,x,456,224,'#ffa172',anton,804,'left');
   write(unit[0]+(unit[0]?' ':'')+'Tokens',x,564,81,'#ffa172',undefined,820,'left');
-  if(cache!==null)write('缓存读取占输入的 '+cache+'%',x,661,37,paper,undefined,814,'left');
+  if(cache!==null)write(L('缓存读取占输入的 ','Cached input: ')+cache+'%',x,661,37,paper,undefined,814,'left');
   if(f.tokenMonths){
    const max=Math.max(...f.tokenMonths.map(m=>m.total),1);
    f.tokenMonths.forEach((m,i)=>{
@@ -156,12 +156,12 @@ async function poster(previewOnly=false){
   heading(180,213);write('✦',873,234,88,orange);
   write(total,540,493,235,ink,anton,795);write(unit[0]+' Tokens',540,589,76);
   g.setLineDash([7,6]);line(177,648,904,648,ink,2.3);g.setLineDash([]);
-  for(const [i,[label,v]] of [['输入',t.input],['其中，缓存读取',t.cached],['输出',t.output],['合计',t.total]].entries()){
+  for(const [i,[label,v]] of [[L('输入','Input'),t.input],[L('其中，缓存读取','Cached'),t.cached],[L('输出','Output'),t.output],[L('合计','Total'),t.total]].entries()){
    const y=742+89*i;
    write(label,179,y,36,ink,undefined,280,'left');write(fmt(v),901,y,40,ink,mono,435,'right')
   }
-  if(cache!==null)write('输入中有 '+cache+'% 是缓存读取。',540,1087,37,'#ae351a');
-  write('用量覆盖 '+fmt(t.measured)+' / '+fmt(f.rooms)+' 段对话',540,1143,27,ink);
+  if(cache!==null)write(L('输入中有 ','Cache share: ')+cache+L('% 是缓存读取。','% of input.'),540,1087,37,'#ae351a');
+  write(L('用量覆盖 ','Coverage: ')+fmt(t.measured)+' / '+fmt(f.rooms)+L(' 段对话',' chats'),540,1143,27,ink);
   for(let i=0;i<92;i++)rect(179+7.88*i,1178,1+(11*i*i%6),75,ink);
   g.restore();grain(10);
  }
@@ -170,29 +170,29 @@ async function poster(previewOnly=false){
   echo.resize(w,h);echo.draw(g,w,h,5710,true);
   if(land){
    heading(78,84,'#fff6e6');
-   write('年度口头禅',w-83,84,32,'#fff3dd',undefined,380,'right');
-   write('你单独发了 '+fmt(r.times)+' 次',w/2,172,42,'#fff8eb');
+   write(L('年度口头禅','Signature phrase'),w-83,84,32,'#fff3dd',undefined,380,'right');
+   write(L('你单独发了 ','You sent this ')+fmt(r.times)+L(' 次',' times'),w/2,172,42,'#fff8eb');
    write(target,w/2,956,42,'#fff6e6');grain(11);return
   }
   heading(72,104,'#fff6e6');
-  write('你单独发了 '+fmt(r.times)+' 次',540,320,49,'#fff8eb');
+  write(L('你单独发了 ','You sent this ')+fmt(r.times)+L(' 次',' times'),540,320,49,'#fff8eb');
   write(target,540,1186,43,'#fff6e6');
-  write('年度口头禅',540,1344,32,'#e7cbe4');grain(11)
+  write(L('年度口头禅','Signature phrase'),540,1344,32,'#e7cbe4');grain(11)
  }
  function hoursCard(){
   const city=makeHours(hour);
   city.resize(w,h);city.draw(g,w,h,4600);
   heading(88,86,'#fff4dc');
   const n=f.hours[hour];
-  write(n===f.hours[peakHour]?'全年输入最多的时段':'全年输入时段',142,195,39,paper,undefined,880,'left');
+  write(n===f.hours[peakHour]?L('全年输入最多的时段','Peak hour'):L('全年输入时段','By hour'),142,195,39,paper,undefined,880,'left');
   write(hourRange(hour),137,354,140,'#ffdfa1',anton,885,'left');
-  write(fmt(n)+' 条输入　·　占全年 '+pct(n,f.count),143,435,34,paper,undefined,820,'left');
+  write(fmt(n)+L(' 条输入　·　占全年 ',' prompts · annual share ')+pct(n,f.count),143,435,34,paper,undefined,820,'left');
   f.hours.forEach((_,i)=>write(pad(i),w*(.055+.89*(i+.5)/24),944,i===hour?40:31,i===hour?'#ffcf88':'#d7ddec',anton));
   grain(12)
  }
  function calendarCard(){
   rect(0,0,w,h,paper);heading(120,107);
-  write('全年日历',w-120,107,36,ink,undefined,360,'right');
+  write(L('全年日历','Year calendar'),w-120,107,36,ink,undefined,360,'right');
   line(120,163,w-120,163,'#846b53',2);
   g.save();g.translate(120,225);g.scale(1.05,1.05);drawCalendarPrint(g);g.restore();
   line(120,932,w-120,932,'#846b53',2);
@@ -208,7 +208,7 @@ async function poster(previewOnly=false){
   haze(g,1290,1070,1100,395,dark?'#b74a3d99':'#ff8f5779');
   orbitSky(g,w,h,dark);
   heading(88,92,main);
-  write(allYear?'全年活跃日历':(m+1)+' 月 · 活跃日历',w-88,92,34,main,undefined,440,'right');
+  write(allYear?L('全年活跃日历','Activity calendar'):monthLabel(m,false,' ')+L(' · 活跃日历',' · Activity'),w-88,92,34,main,undefined,440,'right');
 
   g.save();g.translate(960,497);
   circle(g,0,0,203,dark?'#291f38':'#fff2ce');
@@ -221,11 +221,11 @@ async function poster(previewOnly=false){
   const metal=g.createLinearGradient(0,-size*.9,0,22);
   ['#fff6df','#a4c6ff','#fffceb','#a493be','#fff0ce'].forEach((c,i)=>metal.addColorStop(i/4,c));
   write(number,-22,22,size,dark?metal:main,anton,nw+1);
-  write(allYear?'天':'条',nw/2+8,20,35,main);
-  write(allYear?'你和 Agent 说过话':(m+1)+' 月的输入',0,86,25,main,undefined,254);
+  write(allYear?L('天','days'):L('条','prompts'),nw/2+8,20,35,main);
+  write(allYear?L('你和 Agent 说过话','with AI'):monthLabel(m,false,' ')+L('的输入',''),0,86,25,main,undefined,254);
   g.restore();
-  const left=allYear?['全年输入',fmt(f.count),'条']:['本月活跃',fmt(dayMonths[m].active),'天'];
-  const right=allYear?['全年对话',fmt(f.rooms),'段']:['单日最高',dayMonths[m].high?fmt(dayMonths[m].high):'—',dayMonths[m].high?'条':''];
+  const left=allYear?[L('全年输入','Prompts'),fmt(f.count),L('条','')]:[L('本月活跃','Active'),fmt(dayMonths[m].active),L('天','days')];
+  const right=allYear?[L('全年对话','Chats'),fmt(f.rooms),L('段','')]:[L('单日最高','Daily peak'),dayMonths[m].high?fmt(dayMonths[m].high):'—',dayMonths[m].high?L('条','prompts'):''];
   for(const [i,[label,n,unit]] of [left,right].entries()){
    const x=i?1660:260;
    write(label,x,433,36,sub);
@@ -235,24 +235,24 @@ async function poster(previewOnly=false){
    write(unit,x+full/2+15,571,38,sub);
    glimmer(g,x,344,18,hot)
   }
-  const text=allYear&&f.streak.days>1?date(f.streak.start)+' 至 '+date(f.streak.end)+' · 连续 '+f.streak.days+' 天':
-    (allYear?date(f.peak.date)+' · '+fmt(f.peak.count)+' 条输入':dayMonths[m].high?date(dayDate(dayMonths[m].best))+' · '+fmt(dayMonths[m].high)+' 条输入':'');
+  const text=allYear&&f.streak.days>1?date(f.streak.start)+L(' 至 ',' to ')+date(f.streak.end)+L(' · 连续 ',' · Streak: ')+f.streak.days+L(' 天',' days'):
+    (allYear?date(f.peak.date)+' · '+fmt(f.peak.count)+L(' 条输入',' prompts'):dayMonths[m].high?date(dayDate(dayMonths[m].best))+' · '+fmt(dayMonths[m].high)+L(' 条输入',' prompts'):'');
   if(text)write(text,960,989,35,main,undefined,970);
   grain(15)
  }
  if(wheel)activityCard();else if(reverse)calendarCard();else if(scene==='end')pinCard();else if(scene==='tokens')receiptCard();else if(scene==='night')hoursCard();else phraseCard();
  if(previewOnly)return canvas;
  const link=document.createElement('a');
- link.download='光轨-'+f.year+'-'+(reverse?'calendar':scene==='end'?p.id:scene==='night'?'hours-'+pad(hour):wheel&&wheel.selection>=0?'rhythm-'+pad(wheel.selection+1):scene)+(scene==='end'&&include?'-含口头禅':'')+'-'+w+'x'+h+'.png';
+ link.download=L('光轨-','Rewind-')+f.year+'-'+(reverse?'calendar':scene==='end'?p.id:scene==='night'?'hours-'+pad(hour):wheel&&wheel.selection>=0?'rhythm-'+pad(wheel.selection+1):scene)+(scene==='end'&&include?L('-含口头禅','-with-phrase'):'')+'-'+w+'x'+h+'.png';
  link.href=canvas.toDataURL('image/png');link.click()
 }
 function printPreview(){
  stopTour();
  const panel=$('#more');
- panel.innerHTML='<h2 id="heading">海报预览</h2><div class="printView"></div>'+
-  '<div class="printControls">'+(cardBack?'':'<div class="switch"><button id="hori">16:9 横版</button><button id="vert">3:4 竖版</button></div>')+
-  (!cardBack&&r.phrase?'<label><input type="checkbox" id="includeWords"> 印上年度口头禅</label>':'')+
-  '<button class="paperBtn" id="savePrint">保存海报 ↓</button></div>';
+ panel.innerHTML='<h2 id="heading">'+L('海报预览','Poster preview')+'</h2><div class="printView"></div>'+
+  '<div class="printControls">'+(cardBack?'':'<div class="switch"><button id="hori">16:9 '+L('横版','Landscape')+'</button><button id="vert">3:4 '+L('竖版','Portrait')+'</button></div>')+
+  (!cardBack&&r.phrase?'<label><input type="checkbox" id="includeWords"> '+L('印上年度口头禅','Include signature phrase')+'</label>':'')+
+  '<button class="paperBtn" id="savePrint">'+L('保存海报','Save poster')+' ↓</button></div>';
  drawer.showModal();drawer.scrollTop=0;stage.classList.add('away');
  let pending=0;
  async function redraw(){
@@ -263,8 +263,8 @@ function printPreview(){
   const view=$('.printView');
   const c=await poster(true);
   if(!view.isConnected||!drawer.open||version!==pending)return;
-  c.setAttribute('aria-label',(cardBack?'全年日历':hero)+' · '+c.width+' × '+c.height);
-  view.replaceChildren(c);$('#savePrint').textContent='保存 '+c.width+' × '+c.height+' ↓'
+  c.setAttribute('aria-label',(cardBack?L('全年日历','Year calendar'):hero)+' · '+c.width+' × '+c.height);
+  view.replaceChildren(c);$('#savePrint').textContent=L('保存 ','Save ')+c.width+' × '+c.height+' ↓'
  }
  if($('#vert'))$('#vert').onclick=()=>{wide=false;redraw()};
  if($('#hori'))$('#hori').onclick=()=>{wide=true;redraw()};

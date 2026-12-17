@@ -17,8 +17,8 @@ function updateChrome(){
 function fullscreenLabel(){
  const full=!!document.fullscreenElement;
  expandButton.setAttribute('aria-pressed',full);
- expandButton.setAttribute('aria-label',full?'退出全屏':'全屏');
- expandButton.title=(full?'退出全屏':'全屏')+' · F';
+ expandButton.setAttribute('aria-label',full?L('退出全屏','Exit full screen'):L('全屏','Full screen'));
+ expandButton.title=(full?L('退出全屏','Exit full screen'):L('全屏','Full screen'))+' · F';
  updateChrome()
 }
 async function expandScreen(){
@@ -185,8 +185,8 @@ function syncQuoteControl(){
  quoteSwitch.hidden=!hasQuotes;
  if(!hasQuotes)return;
  quoteSwitch.setAttribute('aria-pressed',guarded);
- quoteSwitch.title='切换原文与回顾 · P';
- quoteSwitch.textContent=guarded?'显示原文':'隐藏原文';
+ quoteSwitch.title=L('切换原文与回顾 · P','Toggle original text · P');
+ quoteSwitch.textContent=guarded?L('显示原文','Show text'):L('隐藏原文','Hide text');
  document.querySelector('#contents').classList.toggle('private-view',guarded);
 }
 function directoryView(){
@@ -245,7 +245,7 @@ const yearStart=Date.UTC(f.year,0,1);
 const dayDate=i=>new Date(yearStart+86400000*i).toISOString().slice(0,10);
 const through=String(f.asOf).slice(0,10);
 const afterCutoff=i=>dayDate(i)>through;
-const dayReading=i=>date(dayDate(i))+' · '+(afterCutoff(i)?'尚未统计':fmt(f.calendar[i])+' 条');
+const dayReading=i=>date(dayDate(i))+' · '+(afterCutoff(i)?L('尚未统计','Pending'):fmt(f.calendar[i])+L(' 条',' prompts'));
 const dayMonths=Array.from({length:12},(_,m)=>{
  const start=(Date.UTC(f.year,m,1)-yearStart)/86400000;
  const end=(Date.UTC(f.year,m+1,1)-yearStart)/86400000;
@@ -257,25 +257,25 @@ function calendarStory(m){
  if(m<0){
   const streak=f.streak;
   if(streak.days>1&&!s.lines.rhythm){
-   return '你和 Agent 连续聊了 <strong>'+fmt(streak.days)+' 天</strong><small>'+date(streak.start)+' 至 '+date(streak.end)+' · 全年最长纪录</small>'
+   return L('你和 Agent 连续聊了','You chatted for')+' <strong>'+fmt(streak.days)+' '+L('天','days')+'</strong><small>'+date(streak.start)+L(' 至 ',' to ')+date(streak.end)+' · '+L('全年最长纪录','Longest streak')+'</small>'
   }
-  const post=date(f.peak.date)+'，单日最多 '+fmt(f.peak.count)+' 条输入。';
-  return line(post).replace(/(\d+) 日/g,'$1 日')
+  const post=date(f.peak.date)+L('，单日最多 ',' · Peak: ')+fmt(f.peak.count)+L(' 条输入。',' prompts.');
+  return line(post).replace(/(\d+) 日/g,L('$1 日','$1 day'))
  }
  const {leader,n,tie}=seaTable(false)[m];
- if(!leader)return afterCutoff(dayMonths[m].start)?'统计截至 '+esc(f.asOf)+'。':'这个月，未找到输入记录。';
+ if(!leader)return afterCutoff(dayMonths[m].start)?L('统计截至 ','Through ')+esc(f.asOf)+L('。','.'):L('这个月，未找到输入记录。','No prompts this month.');
  const count=agentRows.filter(a=>a.months[m]>0).length;
- if(tie||typeLength(leader.name)>16)return '这个月，你和 '+count+' 个搭档聊过天。';
- return '这个月，你把 '+pct(n,f.months[m])+' 的输入发给了 '+esc(leader.name)+'。'
+ if(tie||typeLength(leader.name)>16)return L('这个月，你和 ','You used ')+count+L(' 个搭档聊过天。',' agents this month.');
+ return L('这个月，你把 ','You sent ')+pct(n,f.months[m])+L(' 的输入发给了 ',' of prompts to ')+esc(leader.name)+L('。','.')
 }
 function monthNotes(m){
- if(m<0)return [[f.count,'全年输入','条'],[f.rooms,'全年对话','段']].map(([n,label,unit])=>
+ if(m<0)return [[f.count,L('全年输入','Prompts'),L('条','')],[f.rooms,L('全年对话','Chats'),L('段','')]].map(([n,label,unit])=>
   '<small>'+label+'</small><b class="year-number" style="--digits:'+fmt(n).length+'">'+fmt(n)+'<em>'+unit+'</em></b>');
  const {active,best,high,start,end}=dayMonths[m];
- const recorded=afterCutoff(start)?'尚未统计':afterCutoff(end-1)?'截至 '+short(through):'共 '+(end-start)+' 天';
- return ['<small>本月活跃</small><b>'+active+'<em>天</em></b><span>'+recorded+'</span>',
-  high?'<small>单日最高</small><b>'+fmt(high)+'<em>条</em></b><span>'+date(dayDate(best))+'</span>':
-  '<small>单日最高</small><b>—</b><span>'+(afterCutoff(start)?'尚未统计':'暂无记录')+'</span>']
+ const recorded=afterCutoff(start)?L('尚未统计','Pending'):afterCutoff(end-1)?L('截至 ','Through ')+short(through):L('共 ','Total ')+(end-start)+L(' 天',' days');
+ return ['<small>'+L('本月活跃','Active')+'</small><b>'+active+'<em>'+L('天','days')+'</em></b><span>'+recorded+'</span>',
+  high?'<small>'+L('单日最高','Daily peak')+'</small><b>'+fmt(high)+'<em>'+L('条','prompts')+'</em></b><span>'+date(dayDate(best))+'</span>':
+  '<small>'+L('单日最高','Daily peak')+'</small><b>—</b><span>'+(afterCutoff(start)?L('尚未统计','Pending'):L('暂无记录','No data'))+'</span>']
 }
 function openCalendar(){
  const m=month<0?f.months.indexOf(Math.max(...f.months)):month;
@@ -283,27 +283,27 @@ function openCalendar(){
  const {start,end,active,high,best,data}=dayMonths[m];
  const firstDow=(new Date(Date.UTC(f.year,m,1)).getUTCDay()+6)%7;
  const now=selectedDay!==null&&selectedDay>=start&&selectedDay<end&&!afterCutoff(selectedDay)?selectedDay:best;
- const months=dayMonths.map(({data},j)=>'<button data-set-month="'+j+'" aria-pressed="'+(j===m)+'" aria-label="'+(j+1)+' 月，'+fmt(f.months[j])+' 条">'+
+ const months=dayMonths.map(({data},j)=>'<button data-set-month="'+j+'" aria-pressed="'+(j===m)+'" aria-label="'+monthLabel(j,false,' ')+L('，',', ')+fmt(f.months[j])+' '+L('条','prompts')+'">'+
   '<i style="--amount:'+100*f.months[j]/Math.max(...f.months,1)+'%"></i>'+pad(j+1)+'</button>').join('');
  const boxes=data.map((v,j)=>{
   const i=start+j,iso=dayDate(i),future=afterCutoff(i);
-  const extra=v&&iso===f.peak.date?' · 全年最高':iso===f.first?' · 首次输入':'';
+  const extra=v&&iso===f.peak.date?L(' · 全年最高',' · Yearly high'):iso===f.first?L(' · 首次输入',' · First prompt'):'';
   const level=v?Math.round(21+79*Math.sqrt(v/Math.max(1,high))):0;
   return '<button type="button" data-day="'+i+'" style="--level:'+level+'%;'+(j?'':'grid-column:'+(firstDow+1))+'" '+
     (future?'disabled ':'')+'aria-pressed="false" aria-label="'+dayReading(i)+extra+'">'+(j+1)+'</button>'
  }).join('');
- panel('逐日输入','<div class="days">'+
-  '<div class="day-months" role="group" aria-label="选择月份">'+months+'</div>'+
-  '<div class="month-totals"><b>'+(m+1)+' 月</b><span>'+fmt(f.months[m])+' 条输入 · '+active+' 天活跃</span></div>'+
-  '<div class="day-grid" role="group" aria-label="'+(m+1)+' 月每日输入">'+[...'一二三四五六日'].map(d=>'<small>'+d+'</small>').join('')+boxes+'</div>'+
-  '<div class="day-info" role="status"></div><div class="calendar-note">绿色越亮，当天输入越多。<br>统计截至 '+esc(f.asOf)+'</div></div>');
+ panel(L('逐日输入','Daily prompts'),'<div class="days">'+
+  '<div class="day-months" role="group" aria-label="'+L('选择月份','Select month')+'">'+months+'</div>'+
+  '<div class="month-totals"><b>'+monthLabel(m,false,' ')+'</b><span>'+fmt(f.months[m])+L(' 条输入 · ',' prompts · ')+active+' '+L('天活跃','active days')+'</span></div>'+
+  '<div class="day-grid" role="group" aria-label="'+monthLabel(m,false,' ')+L('每日输入',' daily prompts')+'">'+[...L('一二三四五六日','MTWTFSS')].map(d=>'<small>'+d+'</small>').join('')+boxes+'</div>'+
+  '<div class="day-info" role="status"></div><div class="calendar-note">'+L('绿色越亮，当天输入越多。','Brighter green means more prompts.')+'<br>'+L('统计截至','Through')+' '+esc(f.asOf)+'</div></div>');
  const grid=$('.day-grid'),marker=$('.day-info');
  function select(i){
   selectedDay=i;
   for(const b of grid.querySelectorAll('button'))b.setAttribute('aria-pressed',+b.dataset.day===i);
   const iso=dayDate(i);
-  const tag=iso===f.peak.date?'全年最高':iso===f.first?'首次输入':f.calendar[i]===high&&high?'本月最高':
-    iso>=f.streak.start&&iso<=f.streak.end&&f.streak.days>1?'最长连续记录':'';
+  const tag=iso===f.peak.date?L('全年最高','Yearly high'):iso===f.first?L('首次输入','First prompt'):f.calendar[i]===high&&high?L('本月最高','Monthly high'):
+    iso>=f.streak.start&&iso<=f.streak.end&&f.streak.days>1?L('最长连续记录','Longest streak'):'';
   marker.textContent=dayReading(i)+(tag?' · '+tag:'')
  }
  select(now);
@@ -335,9 +335,9 @@ function openSubjects(){
    return '<rect x="'+(1+j*8)+'" y="'+(29-height)+'" width="5.5" height="'+height+'" rx=".6"/>'
   }).join('');
   return '<button class="topic-option" type="button" style="--hue:'+topicInk(i)+'" data-topic="'+i+'" aria-pressed="'+(i===topic)+'">'+
-   '<span>'+esc(name)+'</span><svg aria-hidden="true" viewBox="0 0 96 30">'+bars+'</svg><b>'+fmt(item.count)+' 次</b></button>'
+   '<span>'+esc(name)+'</span><svg aria-hidden="true" viewBox="0 0 96 30">'+bars+'</svg><b>'+fmt(item.count)+' '+L('次','times')+'</b></button>'
  }).join('');
- panel('全部话题','<div class="topic-list">'+rows+'</div><p class="tiny">按全年提及次数排列。同一条输入可命中多个话题。</p>');
+ panel(L('全部话题','All topics'),'<div class="topic-list">'+rows+'</div><p class="tiny">'+L('按全年提及次数排列。同一条输入可命中多个话题。','Ranked by mentions. One prompt can match several topics.')+'</p>');
  for(const b of drawer.querySelectorAll('[data-topic]')){
   b.onclick=()=>{
    topic=+b.dataset.topic;river();drawer.close();
@@ -356,8 +356,8 @@ function renderTopicScale(){
  const scale=film.querySelector('.scale');
  scale.classList.toggle('isolated',streamState.solo);
  scale.innerHTML=info.months.map((n,i)=>{
-  const short=pad(i+1)+' 月';
-  return '<span class="'+(peak&&n===peak?'top-month':'')+'" aria-label="'+short+'，'+fmt(n)+' 次">'+short+
+  const short=monthLabel(i,true,' ');
+  return '<span class="'+(peak&&n===peak?'top-month':'')+'" aria-label="'+short+L('，',', ')+fmt(n)+' '+L('次','times')+'">'+short+
     (streamState.solo?'<b>'+fmt(n)+'</b>':'')+'</span>'
  }).join('')
 }
@@ -373,7 +373,7 @@ function drawCalendarPrint(g,hover=-1){
  const px=1600/columns,py=30,gridTop=282;
  const ink='#2a2020',accent='#ba351c';
  const face='RewindHan,"PingFang SC","Microsoft YaHei",sans-serif';
- const items=[[f.count,'条输入'],[f.rooms,'段对话'],[f.days,'个活跃日']];
+ const items=[[f.count,L('条输入','prompts')],[f.rooms,L('段对话','chats')],[f.days,L('个活跃日','active days')]];
  g.textAlign='left';g.textBaseline='alphabetic';
  items.forEach(([n,unit],i)=>{
   const x=[0,578,1154][i];
@@ -403,11 +403,11 @@ function drawCalendarPrint(g,hover=-1){
   g.strokeStyle=ink;g.lineWidth=4;g.strokeRect(cursor[0]-1,cursor[1]-1,px-3,py-3)
  }
  g.font='600 32px '+face;g.fillStyle=ink;
- g.fillText(cursor?dayReading(hover):'截至 '+through.replaceAll('-','.'),0,568);
+ g.fillText(cursor?dayReading(hover):L('截至 ','Through ')+through.replaceAll('-','.'),0,568);
  g.font='600 28px '+face;
- g.fillText('少',1258,567);
+ g.fillText(L('少','Less'),1258,567);
  dayPalette.forEach((c,j)=>{g.fillStyle=c;g.beginPath();g.roundRect(1308+j*41,541,31,30,4);g.fill()});
- g.fillStyle=ink;g.fillText('多',1566,567);
+ g.fillStyle=ink;g.fillText(L('多','More'),1566,567);
  g.restore();
  return {px,py,weekday,gridTop}
 }
@@ -415,13 +415,13 @@ function makeCalendarBack(){
  const sheet=film.querySelector('.calendar-back');
  if(sheet.firstChild)return;
  if(hasHours)film.querySelector('.flipKey').insertAdjacentHTML('beforebegin',
-  btn('hours','全天分布 ↗','hours-link card-clock','aria-label="查看全天输入分布"'));
+  btn('hours',L('全天分布 ↗','By hour ↗'),'hours-link card-clock','aria-label="'+L('查看全天输入分布','Show prompts by hour')+'"'));
  const canvas=document.createElement('canvas');canvas.width=1600;canvas.height=610;
  const latest=Math.min(f.calendar.length-1,Math.round((Date.parse(through)-yearStart)/86400000));
  let focusDay=Math.max(0,f.calendar.indexOf(f.peak.count));
  canvas.tabIndex=0;
  canvas.setAttribute('role','slider');
- canvas.setAttribute('aria-label','全年日历，'+fmt(f.count)+' 条输入，'+fmt(f.rooms)+' 段对话，'+f.days+' 个活跃日');
+ canvas.setAttribute('aria-label',L('全年日历，','Calendar, ')+fmt(f.count)+L(' 条输入，',' prompts, ')+fmt(f.rooms)+L(' 段对话，',' chats, ')+f.days+L(' 个活跃日',' active days'));
  canvas.setAttribute('aria-valuemin','1');
  canvas.setAttribute('aria-valuemax',String(latest+1));
  function mark(i){
@@ -455,21 +455,21 @@ function makeCalendarBack(){
  canvas.onblur=()=>paint(-1);
  canvas.onpointerleave=()=>paint(document.activeElement===canvas?focusDay:-1)
 }
-function flipCard(){
+function flipCard(instant=false){
  const card=film.querySelector('.collect'),button=card.querySelector('.flipKey');
  if(card.dataset.turning)return;
  function swap(){
   if(!card.isConnected||key!=='end')return;
   cardBack=!cardBack;
-  if(!reduce.matches)celebrate(90);
+  if(!instant&&!reduce.matches)celebrate(90);
   if(cardBack)makeCalendarBack();
   card.classList.toggle('back',cardBack);
   card.querySelector('.calendar-back').hidden=!cardBack;
   button.setAttribute('aria-pressed',String(cardBack));
-  button.setAttribute('aria-label',cardBack?'翻到年度人格':'翻到全年日历');
-  button.textContent=cardBack?'正面 ↻':'翻面 ↻'
+  button.setAttribute('aria-label',cardBack?L('翻到年度人格','Show persona'):L('翻到全年日历','Show calendar'));
+  button.textContent=cardBack?L('正面 ↻','Front ↻'):L('翻面 ↻','Flip ↻')
  }
- if(reduce.matches){swap();return}
+ if(instant||reduce.matches){swap();return}
  card.dataset.turning='true';
  const frames=(from,to)=>[{transform:'perspective(1300px) rotateY('+from+'deg)'},{transform:'perspective(1300px) rotateY('+to+'deg)'}];
  card.animate(frames(0,90),{duration:208,easing:'ease-in'}).onfinish=()=>{

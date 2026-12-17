@@ -84,15 +84,15 @@ function holdScene(hold){
  }
 }
 function playbackControl(){
- const label=tour?'暂停连播':tourPaused?'继续连播':'连续播放';
+ const label=tour?L('暂停连播','Pause autoplay'):tourPaused?L('继续连播','Resume autoplay'):L('连续播放','Autoplay');
  playingButton.setAttribute('aria-pressed',tour);
  playingButton.title=label+' · A';playingButton.setAttribute('aria-label',label);
- playingButton.querySelector('span').textContent=tour?'暂停':tourPaused?'继续':'连播';
+ playingButton.querySelector('span').textContent=tour?L('暂停','Pause'):tourPaused?L('继续','Resume'):L('连播','Play');
  stage.toggleAttribute('data-playing',tour)
  updateChrome()
 }
 function restart(){
- stopTour();rewindMusic();revealed=false;printPhrase=false;wide=innerWidth>innerHeight;topic=Math.max(0,topics.findIndex(([n])=>n===r.topic));
+ stopTour();rewindMusic();revealed=false;printPhrase=false;wide=innerWidth>innerHeight;topic=Math.max(0,topics.findIndex(([n])=>n===topicLabel(r.topic)));
  bookIndex=voiceIndex=0;show(0)
 }
 function isFirstMoment(){return key==='first'&&!remembered}

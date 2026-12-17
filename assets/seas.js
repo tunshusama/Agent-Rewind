@@ -1,16 +1,18 @@
 // Monthly charts. Both orientations interpolate the same twelve anchors, never the numbers.
-const tideKeys=['total','input','output','cached'],tideNames=['合计','输入','输出','缓存'];
+const tideKeys=['total','input','output','cached'];
+let tideNames;
+onLanguage(()=>{tideNames=[L('合计','Total'),L('输入','Input'),L('输出','Output'),L('缓存','Cached')]});
 function oceanPage(coast){
  return scenery+'<section class="sea-heading"><p></p><h1></h1><small></small></section>'+
-  '<section class="sea-controls">'+(coast?(identified?trackTabs('seaby',['Agent','模型'],0,'每月搭档'):''):trackTabs('seaby',tideNames,0,'每月 Token'))+
-  btn('readsea',coast?'查看月榜 ↗':'用量明细 ↗','link')+'</section>'+
-  '<section class="sea-axis" aria-label="'+(coast?'每月搭档排行':'各月 Token 用量')+'">'+seq(12,i=>btn('surf'+i,'','sea-month'))+'</section>'
+  '<section class="sea-controls">'+(coast?(identified?trackTabs('seaby',['Agent',L('模型','Model')],0,L('每月搭档','Monthly agents')):''):trackTabs('seaby',tideNames,0,L('每月 Token','Monthly Token')))+
+  btn('readsea',coast?L('查看月榜 ↗','Rankings ↗'):L('用量明细 ↗','Details ↗'),'link')+'</section>'+
+  '<section class="sea-axis" aria-label="'+(coast?L('每月搭档排行','Monthly rankings'):L('各月 Token 用量','Monthly token usage'))+'">'+seq(12,i=>btn('surf'+i,'','sea-month'))+'</section>'
 }
 function tokenPanel(i,view){
  const rows=f.tokenMonths,metric=tideKeys[view],max=Math.max(...rows.map(v=>v[metric]),1);
- panel('每月 Token · '+tideNames[view],'<p>缓存读取已计入输入，合计为输入加输出。只有整段用量的对话按开始月份统计。</p>'+
-  rows.map((m,j)=>'<article class="rank-item" '+(i===j?'data-selected':'')+'><div><span>'+pad(j+1)+' 月</span><b>'+(m.total?fmt(m[metric]):'未记录')+'</b></div>'+
-   (m.total?'<i style="width:'+100*m[metric]/max+'%"></i><small>输入 '+fmt(m.input)+' · 输出 '+fmt(m.output)+'<br>其中缓存读取 '+fmt(m.cached)+'</small>':'')+'</article>').join(''));
+ panel(L('每月 Token · ','Monthly Token · ')+tideNames[view],'<p>'+L('缓存读取已计入输入，合计为输入加输出。只有整段用量的对话按开始月份统计。','Total = input + output. Input includes cached reads. Chat-level totals use the starting month.')+'</p>'+
+  rows.map((m,j)=>'<article class="rank-item" '+(i===j?'data-selected':'')+'><div><span>'+monthLabel(j,true,' ')+'</span><b>'+(m.total?fmt(m[metric]):L('未记录','No data'))+'</b></div>'+
+   (m.total?'<i style="width:'+100*m[metric]/max+'%"></i><small>'+L('输入','Input')+' '+fmt(m.input)+L(' · 输出 ',' · Output ')+fmt(m.output)+'<br>'+L('其中缓存读取','Cached')+' '+fmt(m.cached)+'</small>':'')+'</article>').join(''));
  drawer.querySelector('[data-selected]')?.scrollIntoView({block:'center'})
 }
 function seaTable(model){
@@ -48,22 +50,22 @@ function makeSea(coast){
     const ordered=[...wins].sort((a,b)=>b[1]-a[1]);
     const [leader,n]=ordered[0]||[];
     const joint=ordered.filter(([,v])=>v===n).length;
-    caption.textContent=model?'模型月榜':'Agent 月榜';
-    heading.innerHTML=joint>1?'<em>'+joint+' 个'+(model?'模型':'搭档')+'</em>各登顶 '+n+' 次':
-     leader?'有 '+n+' 个月，你最常用 <em>'+esc(leader.name)+'</em>':'每月的搭档';
-    sub.textContent=(model?'已识别 '+fmt(identified)+' / '+fmt(f.count)+' 条输入':'全年 '+fmt(f.count)+' 条输入')+(series.some(s=>s.tie)?'（含并列）':'')
+    caption.textContent=model?L('模型月榜','Monthly models'):L('Agent 月榜','Monthly agents');
+    heading.innerHTML=joint>1?'<em>'+joint+L(' 个',' ')+(model?L('模型','Model'):L('搭档','Agent'))+'</em>'+L('各登顶',' each led')+' '+n+L(' 次',' times'):
+     leader?L('有 ','')+n+' '+L('个月，你最常用','months led by')+' <em>'+esc(leader.name)+'</em>':L('每月的搭档','Monthly agents');
+    sub.textContent=(model?L('已识别 ','Known ')+fmt(identified)+' / '+fmt(f.count)+L(' 条输入',' prompts'):L('全年 ','Full year · ')+fmt(f.count)+L(' 条输入',' prompts'))+(series.some(s=>s.tie)?L('（含并列）',' (ties included)'):'')
    }else{
-    caption.textContent=(idx+1)+' 月 · '+(model?'模型':'Agent')+' 排行';
-    heading.innerHTML=row.tie?'<em>'+row.winners.length+' 个'+(model?'模型':'搭档')+'并列</em>　各 '+fmt(row.n)+' 条':
-     row.leader?'<em>'+esc(row.leader.name)+'</em>　'+fmt(row.n)+' 条':(row.amount?'型号未记录':'暂无输入');
-    sub.textContent=(model?'已识别 '+fmt(row.tracked)+' / '+fmt(row.amount)+' 条输入':'当月共 '+fmt(row.amount)+' 条输入')+
-      (row.n?' · '+(row.tie?'各':'')+'占'+(model?'已识别输入':'当月输入')+'的 '+pct(row.n,row.tracked):'')
+    caption.textContent=monthLabel(idx,false,' ')+' · '+(model?L('模型','Model'):'Agent')+L(' 排行',' ranking');
+    heading.innerHTML=row.tie?'<em>'+row.winners.length+L(' 个',' ')+(model?L('模型','Model'):L('搭档','Agent'))+L('并列',' tied')+'</em>'+L('　各',' · ')+' '+fmt(row.n)+L(' 条',' prompts'):
+     row.leader?'<em>'+esc(row.leader.name)+'</em>　'+fmt(row.n)+L(' 条',' prompts'):(row.amount?L('型号未记录','Model unknown'):L('暂无输入','No prompts'));
+    sub.textContent=(model?L('已识别 ','Known ')+fmt(row.tracked)+' / '+fmt(row.amount)+L(' 条输入',' prompts'):L('当月共 ','Total: ')+fmt(row.amount)+L(' 条输入',' prompts'))+
+      (row.n?' · '+(row.tie?L('各','Each '):'')+L('占','share of ')+(model?L('已识别输入','known prompts'):L('当月输入','monthly prompts'))+L('的 ',': ')+pct(row.n,row.tracked):'')
    }
   }else{
    const m=f.tokenMonths[idx];
-   caption.textContent=(idx+1)+' 月'+(active<0&&row.n?' · '+(view?tideNames[view]:'全年')+'峰值':' · '+tideNames[view]);
-   heading.innerHTML=m.total?'<em>'+fmt(row.n)+'</em> <span>Tokens</span>':'用量未记录';
-    sub.textContent=m.total?'输入 '+fmt(m.input)+'　输出 '+fmt(m.output)+'　缓存 '+fmt(m.cached):f.months[idx]?'有 '+fmt(f.months[idx])+' 条输入，缺少用量记录。':'当月暂无记录。';
+   caption.textContent=monthLabel(idx,false,' ')+(active<0&&row.n?' · '+(view?tideNames[view]:L('全年','annual'))+L('峰值',' peak'):' · '+tideNames[view]);
+   heading.innerHTML=m.total?'<em>'+fmt(row.n)+'</em> <span>Tokens</span>':L('用量未记录','No usage data');
+    sub.textContent=m.total?L('输入 ','Input ')+fmt(m.input)+L('　输出 ',' · Output ')+fmt(m.output)+L('　缓存 ',' · Cached ')+fmt(m.cached):f.months[idx]?L('有 ','')+fmt(f.months[idx])+L(' 条输入，缺少用量记录。',' prompts without usage data.'):L('当月暂无记录。','No records this month.');
     head.style.setProperty('--figures',m.total?fmt(row.n).length:6);
     head.style.setProperty('--units',typeLength(sub.textContent))
   }
@@ -88,16 +90,16 @@ function makeSea(coast){
   if(!from.length)from=to.map(()=>0);
   buttons.forEach((b,j)=>{
    const v=series[j],a=v.leader;
-   const name=a?a.name:(v.amount?'型号未知':'无记录');
-   const full=coast?(v.tie?v.winners.map(a=>a.name).join('、'):name)+(v.n?' · '+fmt(v.n)+' 条'+(v.tie?'（并列）':''):''):(v.tracked?fmt(v.n)+' Tokens':'未记录');
-   b.setAttribute('aria-label',(j+1)+' 月 · '+full+'，查看明细');
+   const name=a?a.name:(v.amount?L('型号未知','Unknown'):L('无记录','No data'));
+   const full=coast?(v.tie?v.winners.map(a=>a.name).join('、'):name)+(v.n?' · '+fmt(v.n)+L(' 条',' prompts')+(v.tie?L('（并列）',' (tie)'):''):''):(v.tracked?fmt(v.n)+' Tokens':L('未记录','No data'));
+   b.setAttribute('aria-label',monthLabel(j,false,' ')+' · '+full+L('，查看明细',', view details'));
    b.classList.toggle('absent',!v.tracked);
-   if(!coast)b.style.setProperty('--length',typeLength(v.tracked?scaled(v.n,1):'未记录'));
+   if(!coast)b.style.setProperty('--length',typeLength(v.tracked?scaled(v.n,1):L('未记录','No data')));
    const mark=v.tie?'<span class="joint-count">×'+v.winners.length+'</span>':a?badgeMark(a):'';
    b.innerHTML='<span class="surf-pin">'+(coast?mark:'')+'</span>'+
-    '<span class="surf-word">'+(coast?'<b>'+(v.tie?'并列第一':esc(name))+'</b>':'')+
-    '<small>'+(coast?(v.n?(v.tie?'各 ':'')+fmt(v.n)+' 条':''):(v.tracked?scaled(v.n,1):'未记录'))+'</small></span>'+
-    '<span class="surf-date">'+pad(j+1)+'<small>月</small></span>';
+    '<span class="surf-word">'+(coast?'<b>'+(v.tie?L('并列第一','Tied'):esc(name))+'</b>':'')+
+    '<small>'+(coast?(v.n?(v.tie?L('各 ','Each '):'')+fmt(v.n)+L(' 条',' prompts'):''):(v.tracked?scaled(v.n,1):L('未记录','No data')))+'</small></span>'+
+    '<span class="surf-date">'+(english?monthName(j):pad(j+1))+'<small>'+(english?'':'月')+'</small></span>';
   });
   if(head)title();
   if(reduce.matches&&performanceScene&&head)performanceScene.draw(7000)
@@ -212,7 +214,7 @@ function makeSea(coast){
    g.fillStyle=gradient(g,0,.296*h,0,.339*h,[[0,c],[1,c+'00']]);g.fillRect(0,.296*h,w,.044*h)
   }
  }
- return {mount,mode,draw,open,resize,select}
+ return {mount,mode,draw,open,resize,select,selection:()=>({view,active})}
 }
 // Source summit coordinates in alpine.webp. Map the twelve rock faces onto
 // equal month intervals, preserving the skyline texture between observations.

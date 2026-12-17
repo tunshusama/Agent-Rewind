@@ -60,25 +60,10 @@
 <template id="marklicense">@@MARKLICENSE@@</template>
 <template id="credit">@@CREDIT@@</template>
 <template id="license">@@OFL@@</template>
-<noscript>请用支持 JavaScript 的浏览器查看。</noscript>
+<noscript>请用支持 JavaScript 的浏览器查看。 Enable JavaScript to view this report.</noscript>
 <script id="data" type="application/json">@@DATA@@</script>
 <script>
 'use strict';
-function switchLanguage(lang) {
-  location.hash = lang;
-  location.reload();
-}
-if ((/^#(en|zh)$/.test(location.hash) ? location.hash.slice(1) : document.documentElement.lang) === 'en') {
-  document.documentElement.lang = 'en';
-  showEnglishReport();
-} else {
-  document.documentElement.lang = 'zh-CN';
-  document.getElementById('language').onclick = () => switchLanguage('en');
-  showChineseReport();
-}
-@@ENGLISH@@
-function showChineseReport(){
 @@JS@@
-}
 </script>
 </body></html>

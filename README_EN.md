@@ -4,7 +4,7 @@
 
 **Agent Rewind is an open-source year-in-review generator for AI chat history.** It combines local sessions from Codex, Claude Code, Cursor, Antigravity and other agents into one interactive, offline HTML file. You can also import a ChatGPT export. Choose English or Chinese in the report.
 
-**[Make an English AI Wrapped report](docs/guides/ai-wrapped.md)** · Run `python3 -B run.py --lang en` for a personal recap or add `--stats` for a private usage overview without prompt excerpts. The English reader includes charts, autoplay, music and a summary poster. It keeps personal quotes and supplied summaries in their original language. The original Chinese edition also offers per-scene artwork and copy editing.
+**[Make an English AI Wrapped report](docs/guides/ai-wrapped.md)** · Run `python3 -B run.py --lang en` for a personal recap or add `--stats` for a private usage overview without prompt excerpts. Both languages share the same artwork, transitions, music, editing controls and poster exports. Switch languages in the current chapter. Personal quotes, supplied summaries and custom text keep their original wording.
 
 ## Quick start
 

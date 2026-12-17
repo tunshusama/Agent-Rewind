@@ -26,7 +26,7 @@ Agent 可按 [AGENTS.md](AGENTS.md) / [CLAUDE.md](CLAUDE.md) / [SKILL.md](SKILL.
 
 ## AI Wrapped 年度回顾怎么做？
 
-[English edition · 英文版教程](docs/guides/ai-wrapped.md) · 报告右上角点 **EN** 或 **中文** 可切换版本。切换时从封面重新播放。英文版提供英文图表、配乐、连播和年度总结海报，个人原话和已有摘要保留原文。逐幕动效和文案编辑请使用中文版。
+[English edition · 英文版教程](docs/guides/ai-wrapped.md) · 报告右上角点 **EN** 或 **中文** 可切换版本。切换时停留在当前章节。两种语言共用相同的设计、动效、配乐、文案编辑和海报导出功能。个人原话、已有摘要和自定义文字保留原文。
 
 | 使用场景 | 命令 |
 |---|---|

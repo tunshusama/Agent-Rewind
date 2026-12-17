@@ -6,7 +6,7 @@
 
 1. Download the [source ZIP](https://github.com/tunshusama/Agent-Rewind/archive/refs/heads/main.zip), extract it and open a terminal in the folder containing `run.py`. Use Python 3.9 or later. On Windows use `py -3` in place of `python3`.
 2. Run `python3 -B run.py --lang en --demo` for a fictional preview. Pick a command below to use real records.
-3. Open the HTML file in the **Agent Rewind** folder under your home directory. Use the arrow keys or swipe between chapters. **Play** advances automatically. **Save poster** exports an English summary image.
+3. Open the HTML file in the **Agent Rewind** folder under your home directory. Use the arrow keys or swipe between chapters. **Play** advances automatically. On the final card, choose **Preview** to select a poster format or **Save** to export directly.
 
 ## Which AI coding assistant did I use most?
 
@@ -33,8 +33,8 @@ Use [these import examples](chatgpt-wrapped.md) for split archives. A ChatGPT ex
 
 ## How do I share a recap without uploading chat history?
 
-Run the generator directly on your computer. The English poster includes the year, persona and activity totals. The full HTML can contain selected prompts, even when **Hide text** is active. Review the PNG before sharing and keep the private HTML on your own device. For an overview without prompt excerpts use `--stats`.
+Run the generator directly on your computer. On the final card, use **Flip** to see your activity calendar. Check the poster preview for any personal text. The full HTML can contain selected prompts, even when **Hide text** is active. Review the PNG before sharing and keep the private HTML on your own device. For an overview without prompt excerpts use `--stats`.
 
 ## Can I switch a Chinese report to English?
 
-New reports have a language switch. **EN** opens the English edition and **中文** returns to the original presentation. Switching restarts playback using the same embedded statistics. Older HTML files need to be regenerated. English headings and controls are built in. Personal quotes and supplied summaries keep their source language.
+New reports have a language switch. **EN** and **中文** change the text in the current chapter. Both languages use the same visuals, animation and controls. Older HTML files need to be regenerated. English headings and controls are built in. Personal quotes and supplied summaries keep their source language.

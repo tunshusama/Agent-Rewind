@@ -3,8 +3,14 @@ const $=q=>document.querySelector(q), all=q=>[...stage.querySelectorAll(q)];
 const payload=JSON.parse($('#data').textContent),{facts:f,story:s}=payload,r=s.refs;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const words={...payload.words};
+const editedWords=new Set();
+onLanguage(()=>{
+ for(const [key,value] of Object.entries(payload.words)){
+  if(!editedWords.has(key)) words[key]=english&&Object.hasOwn(captions,value)?captions[value]:value;
+ }
+});
 const fmt=x=>x.toLocaleString('en-US'),pad=x=>String(x).padStart(2,'0');
-const date=v=>+v.slice(5,7)+' 月 '+ +v.slice(8)+' 日',short=v=>v.slice(5).replace('-','.');
+const date=v=>english?monthName(+v.slice(5,7)-1)+' '+Number(v.slice(8)):+v.slice(5,7)+' 月 '+ +v.slice(8)+' 日',short=v=>v.slice(5).replace('-','.');
 const seq=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
 const hint=(label,text)=>'<span class="hint" aria-label="'+esc(label)+'">'+text+'</span>';
 const btn=(a,label,cls='',attrs='')=>'<button type="button" class="'+cls+'" data-do="'+a+'" '+attrs+'>'+label+'</button>';
@@ -13,31 +19,39 @@ const sheet=(cls,body,box='0 0 1440 900')=>'<svg aria-hidden="true" class="'+cls
 const stripe=['#cd3422','#ef512d','#f58236','#f6ad3c','#f5c955'];
 const film=$('#film'),stage=$('#stage'),drawer=$('#drawer'),reduce=matchMedia('(prefers-reduced-motion: reduce)');
 const order=['cover',...s.tracks,'end'];
-const titles={cover:'序幕',first:'初遇',rhythm:'活跃日历',band:'年度搭档',duet:'同日协作',peak:'输入峰值',long:'最长对话',projects:'项目足迹',tokens:'用量凭条',topics:'话题流向',night:'深夜一刻',phrase:'年度口头禅',end:'年度人格',work:'代表作'};
+let titles;
+onLanguage(()=>{titles={cover:L('序幕','Opening'),first:L('初遇','First prompt'),rhythm:L('活跃日历','Activity'),band:L('年度搭档','Agents'),duet:L('同日协作','Together'),peak:L('输入峰值','Peak day'),long:L('最长对话','Longest chat'),projects:L('项目足迹','Projects'),tokens:L('用量凭条','Tokens'),topics:L('话题流向','Topics'),night:L('深夜一刻','After hours'),phrase:L('年度口头禅','Signature phrase'),end:L('年度人格','Persona'),work:L('代表作','Highlight')}});
 const labels={first:'FIRST INPUT',rhythm:'ACTIVITY',band:'TOP AGENT',duet:'IN PARALLEL',peak:'PEAK DAY',long:'LONG SESSION',projects:'ARCHIVE',tokens:'RECEIPT',topics:'TOPICS',night:'AFTER HOURS',phrase:'CATCHPHRASE',work:'FEATURE'};
 let pos=0,key,month=-1,topic=0,focusIndex=-1,wide=innerWidth>innerHeight,printPhrase=false,revealed=false;
 const agents=Object.values(f.agents),topics=Object.entries(f.topics),t=f.tokens,p=f.personas[0];
 topic=Math.max(0,topics.findIndex(([k])=>k===r.topic));
-const hero=s.alias===p.label?({free:'自由探索者',debut:'初次启程'})[p.id]||p.label:s.alias;
-const reason=p.id==='debut'?f.days+' 天，'+f.count+' 条输入。':p.reason;
+const topicKeys=topics.map(([name])=>name);
+onLanguage(()=>topics.forEach((pair,i)=>pair[0]=topicLabel(topicKeys[i])));
+let hero;
+onLanguage(()=>{hero=s.alias===p.label?english?personaNames[p.id]:({free:'自由探索者',debut:'初次启程'})[p.id]||p.label:s.alias});
+let reason;
+onLanguage(()=>{reason=english?reasonEnglish(f):p.id==='debut'?f.days+' 天，'+f.count+' 条输入。':p.reason});
 const podium=agents.slice(0,3).map(a=>a.name);
 const cache=t.input?Math.round(t.cached/t.input*100):null;
-const unit=t.total>=1e8?['亿',1e8]:t.total>=1e4?['万',1e4]:['',1];
-const total=(t.total/unit[1]).toFixed(unit[1]>1?2:0);
+let unit;
+onLanguage(()=>{unit=english?englishUnits(t.total).reverse():t.total>=1e8?['亿',1e8]:t.total>=1e4?['万',1e4]:['',1]});
+let total;
+onLanguage(()=>{total=(t.total/unit[1]).toFixed(unit[1]>1?2:0)});
 const winner=Object.entries(f.phraseAgents?.[r.phrase]||{}).sort((a,b)=>b[1]-a[1])[0];
-const target=winner?'其中 '+winner[1]+' 次发给了 '+f.agents[winner[0]].name:'全年单独发送 '+r.times+' 次';
-const quoteText=()=>r.phrase+' × '+r.times;
+let target;
+onLanguage(()=>{target=winner?L('其中 ','Of these, ')+winner[1]+L(' 次发给了 ',' went to ')+f.agents[winner[0]].name:L('全年单独发送 ','Sent ')+r.times+L(' 次',' times')});
+const quoteText=()=>example(r.phrase)+' × '+r.times;
 const number=n=>'<strong data-num="'+n+'">'+n+'</strong>';
 const line=copy=>esc(s.lines[key]||copy);
 const note=copy=>'<p class="late">'+line(copy)+'</p>';
-const save=()=>btn('save','保存此页卡片 ↓','link late');
+const save=()=>btn('save',L('保存此页卡片 ↓','Save card ↓'),'link late');
 const stamp='<span class="stamp"><i></i><i></i><i></i></span>';
 const burst='<span class="spark">✦</span>';
 function chapter(){
  const icon=key==='cover'||key==='end'
    ?''
    :'<b class="index">'+pad(pos)+'</b>'+labels[key];
- $('#chapter').innerHTML=icon+(f.demo?'<sup>样例</sup>':'');
+ $('#chapter').innerHTML=icon+(f.demo?'<sup>'+L('样例','Demo')+'</sup>':'');
 }
 function corners(){
  return seq(2,j=>sheet('corner c'+j,seq(5,i=>{

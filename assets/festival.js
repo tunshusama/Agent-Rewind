@@ -259,8 +259,8 @@ function receiptBars(){
  const peak=Math.max(0,...rows.map(m=>m.total));
  if(!peak)return '';
  const highest=rows.findIndex(m=>m.total===peak);
- return '<div class="receipt-series" role="group" aria-label="每月 Token 用量">'+rows.map((m,j)=>{
-  const detail=(j+1)+' 月 · '+(m.total?fmt(m.total)+' Tokens':'未记录');
+ return '<div class="receipt-series" role="group" aria-label="'+L('每月 Token 用量','Monthly token usage')+'">'+rows.map((m,j)=>{
+  const detail=monthLabel(j,false,' ')+' · '+(m.total?fmt(m.total)+' Tokens':L('未记录','No data'));
   return btn('readmonth'+j,'<i></i><b>'+pad(j+1)+'</b>','receipt-month'+(j===highest?' highest':''),
    'style="--m:'+j+';--amt:'+m.total/peak+'" tabindex="'+(j===highest?0:-1)+'" aria-label="'+detail+'" data-value="'+detail+'" aria-haspopup="dialog"')
  }).join('')+'</div>'

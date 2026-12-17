@@ -82,9 +82,9 @@ function openingContent(){
   if(window.requestIdleCallback)requestIdleCallback(prepare);else setTimeout(prepare,200)
  }
  return '<div class="opening"><div class="year" data-year="'+f.year+'">'+f.year+'</div>'+
-  '<div class="machine show">'+cord(false)+cord(true)+btn('wake',art('terminal','hardware')+'<i class="phosphor"></i>','cube tilt','aria-label="点击开机"')+
+  '<div class="machine show">'+cord(false)+cord(true)+btn('wake',art('terminal','hardware')+'<i class="phosphor"></i>','cube tilt','aria-label="'+L('点击开机','Start')+'"')+
   '<span class="contact"><i></i><i></i><i></i></span>'+art('pointer','pointer')+'<span class="gate"></span></div>'+
-  '<button class="begin late" data-do="wake" style="--letters:'+Math.max(1,Array.from(words.cover).reduce((n,c)=>n+(/[MWwm]/.test(c)?1:/^[A-Za-z0-9 ]$/.test(c)?.67:1),0))+'"><h1>'+esc(words.cover)+'</h1><span>开始回顾 <i>↵</i></span></button></div>'
+  '<button class="begin late" data-do="wake" style="--letters:'+Math.max(1,Array.from(words.cover).reduce((n,c)=>n+(/[MWwm]/.test(c)?1:/^[A-Za-z0-9 ]$/.test(c)?.67:1),0))+'"><h1>'+esc(words.cover)+'</h1><span>'+L('开始回顾','Start rewind')+' <i>↵</i></span></button></div>'
 }
 // Repeatable particle paths keep the interactive scene and offline film in sync.
 function genesisLight(){
@@ -230,16 +230,16 @@ function touchTracks(){
 
 function firstContent(){
  const msg=firstLine();
- return '<div class="type-stage">'+firstSky()+'<div class="boot-text"><div class="boot-date"><span class="date01">'+date(f.first)+'</span><div class="lineout"><i>›</i><span class="typed" aria-label="Hello World">'+seq(say.length,i=>'<b aria-hidden="true">'+(say[i]===' '?'&nbsp;':say[i])+'</b>')+'</span><i class="caret"></i></div></div><div class="boot-copy">今年的第一声招呼，<br>你留给了 '+esc(r.firstAgent)+'。</div></div>'+
- '<button class="board" data-do="submit" aria-label="回到那次输入"><canvas width="2000" height="800" aria-hidden="true"></canvas></button>'+
+ return '<div class="type-stage">'+firstSky()+'<div class="boot-text"><div class="boot-date"><span class="date01">'+date(f.first)+'</span><div class="lineout"><i>›</i><span class="typed" aria-label="Hello World">'+seq(say.length,i=>'<b aria-hidden="true">'+(say[i]===' '?'&nbsp;':say[i])+'</b>')+'</span><i class="caret"></i></div></div><div class="boot-copy">'+L('今年的第一声招呼，','Your first hello')+'<br>'+L('你留给了','went to')+' '+esc(r.firstAgent)+L('。','.')+'</div></div>'+
+ '<button class="board" data-do="submit" aria-label="'+L('回到那次输入','Revisit your first prompt')+'"><canvas width="2000" height="800" aria-hidden="true"></canvas></button>'+
  '<div class="genesis" aria-hidden="true">'+firstSky(true)+'<div class="pair">'+touchTracks()+''+art('genesis','adam')+art('genesis','creator')+'<i></i></div>'+genesisLight()+'</div>'+
- btn('submit','点亮指尖 <span>↵</span>','connect-first','aria-label="点亮指尖，回到第一次输入"')+
+ btn('submit',L('点亮指尖','Press Enter')+' <span>↵</span>','connect-first','aria-label="'+L('点亮指尖，回到第一次输入','Light up the keys and revisit your first prompt')+'"')+
  '<div class="recollect" aria-hidden="true">'+
  (msg?'<small class="citation-label">'+esc(firstLabel())+'</small>':'')+
  (msg?'<blockquote class="prompt-fragment" aria-label="'+esc(firstLabel())+'">'+esc(msg)+'</blockquote>':
- '<h1 class="prompt-fragment">'+line('今年的第一声招呼，你留给了 '+r.firstAgent+'。')+'</h1>')+
+ '<h1 class="prompt-fragment">'+line(L('今年的第一声招呼，你留给了 ','Your first hello went to ')+r.firstAgent+L('。','.'))+'</h1>')+
  '<p class="human">'+esc(words.first)+'</p></div>'+
- (reduce.matches?'':btn('confetti','<i aria-hidden="true">✦</i>','touch-star','aria-label="再放一次彩屑" aria-keyshortcuts="R" title="再放一次彩屑 · R"'))+'</div>'
+ (reduce.matches?'':btn('confetti','<i aria-hidden="true">✦</i>','touch-star','aria-label="'+L('再放一次彩屑','Replay confetti')+'" aria-keyshortcuts="R" title="'+L('再放一次彩屑','Replay confetti')+' · R"'))+'</div>'
 }
 function repeatPaper(){
  if(key!=='first'||!firstState?.inscribed||reduce.matches)return;

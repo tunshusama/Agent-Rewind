@@ -11,12 +11,12 @@ function openHours(initial=peakHour){
  const focus=film.contains(document.activeElement);
  for(const part of film.children)part.inert=true;
  stage.classList.add('city-open');
- film.insertAdjacentHTML('beforeend','<section class="hour-city" data-hour="'+initial+'" aria-label="全年输入时段">'+
+ film.insertAdjacentHTML('beforeend','<section class="hour-city" data-hour="'+initial+'" aria-label="'+L('全年输入时段','By hour')+'">'+
   scenery+'<div class="clock-copy" aria-live="polite"><p></p><h1></h1><div></div></div>'+
-  '<div class="hour-controls">'+btn('backnight',fromCalendar?'← 回到日历':'← 回到那晚','link back-night')+btn('save','保存时段卡片 ↓','link')+'</div>'+
-  '<div class="clock-axis" role="group" aria-label="按小时看全年输入">'+
+  '<div class="hour-controls">'+btn('backnight',fromCalendar?L('← 回到日历','← Calendar'):L('← 回到那晚','← Back'),'link back-night')+btn('save',L('保存时段卡片 ↓','Save card ↓'),'link')+'</div>'+
+  '<div class="clock-axis" role="group" aria-label="'+L('按小时看全年输入','Prompts by hour')+'">'+
   f.hours.map((n,h)=>btn('hour'+h,'<span>'+pad(h)+'</span>','hour-tower',
-    'aria-label="'+hourRange(h)+'，'+fmt(n)+' 条输入" style="--h:'+h+'"')).join('')+'</div></section>');
+    'aria-label="'+hourRange(h)+L('，',', ')+fmt(n)+' '+L('条输入','prompts')+'" style="--h:'+h+'"')).join('')+'</div></section>');
  startPerformance();sceneClock();
  if(focus&&!tour)film.querySelector('.hour-tower[aria-pressed=true]').focus({preventScroll:true})
 }
@@ -65,9 +65,9 @@ function makeHours(printHour=null){
   if(!pane)return;
   pane.dataset.hour=hour;
   const n=f.hours[hour],peak=n===high;
-  hourNote.textContent=peak?'全年输入最多的时段'+(peakCount>1?'（并列）':''):'全年输入时段';
+  hourNote.textContent=peak?L('全年输入最多的时段','Peak hour')+(peakCount>1?L('（并列）',' (tie)'):''):L('全年输入时段','By hour');
   stamp.innerHTML=pad(hour)+':00 <span>– '+pad(hour)+':59</span>';
-  caption.lastElementChild.textContent=fmt(n)+' 条输入　·　占全年 '+pct(n,f.count);
+  caption.lastElementChild.textContent=fmt(n)+L(' 条输入　·　占全年 ',' prompts · annual share ')+pct(n,f.count);
   buttons.forEach((b,j)=>{
    b.setAttribute('aria-pressed',j===hour);
    b.tabIndex=j===hour?0:-1

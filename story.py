@@ -211,6 +211,12 @@ def render(facts, edit, memories=None, edition=None, copy=None, *, lang="zh"):
                                    echoes=echoes[-4:], synopses=[edition["synopses"][first]] if first is not None else [])
             if edition.get("feedbackGroups"):
                 data["edition"]["feedbackGroups"] = edition["feedbackGroups"]
+    if facts.get("demo"):
+        # No sample quotes in personal reports or demos without memories.
+        examples = json.loads((ASSETS / "demo-en.json").read_text(encoding="utf-8"))
+        if not (data.get("edition") or data.get("feedback")):
+            examples = {k: v for k, v in examples.items() if k in facts["phrases"]}
+        data["demoEnglish"] = examples
     payload = json.dumps(data, ensure_ascii=False, separators=(",",":"))
     payload = payload.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     # Only pack the artwork used by this report. Facts and editorial validation stay separate.
@@ -236,10 +242,9 @@ def render(facts, edit, memories=None, edition=None, copy=None, *, lang="zh"):
     )
     values = {
         "LANG": "en" if lang == "en" else "zh-CN",
-        "ENGLISH": combine("english.js"),
-        "STYLE": combine("english.css", "style.css", "scenes.css", "small.css", "motion.css", "memoir.css","atelier.css","wording.css","cinema.css","encore.css","reader.css","desktop.css","bloom.css","digital.css","show.css").replace(
+        "STYLE": combine("style.css", "scenes.css", "small.css", "motion.css", "memoir.css","atelier.css","wording.css","cinema.css","encore.css","reader.css","desktop.css","bloom.css","digital.css","show.css").replace(
             "__ANTON__", inline("Anton-Regular.woff2")).replace("__FIBRE__", inline("fibre.webp")).replace("__HAN__",inline("RewindHan.woff2")),
-        "JS": combine("press.js", "atelier.js", "charts.js", "memoir.js", "motion.js","wording.js","cinema.js","transitions.js","encore.js","seas.js","voyage.js","lighting.js","club.js","finale.js","reader.js","hours.js","audio.js","flowers.js","festival.js","ui.js", "poster.js"),
+        "JS": combine("locale.js", "press.js", "atelier.js", "charts.js", "memoir.js", "motion.js","wording.js","cinema.js","transitions.js","encore.js","seas.js","voyage.js","lighting.js","club.js","finale.js","reader.js","hours.js","audio.js","flowers.js","festival.js","ui.js", "poster.js"),
         "SCORE": inline("return-light.mp3"),
         "ALTERNATE": inline("newer-wave.mp3"),
         "CREDIT": html.escape(combine("MUSIC.txt")),

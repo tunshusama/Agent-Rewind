@@ -5,10 +5,11 @@ const {synopses=[],notebooks=[],first=null}=edition;
 const hasPersonal=!!(payload.edition||payload.feedback);
 const hasQuotes=!!(memories.length||edition.echoes?.length||
  Object.values(payload.feedback?.samples||{}).some(lines=>lines.length));
-const thoughts=payload.feedback?[{name:'夸奖',mood:'grin',field:'praise'},{name:'吐槽',mood:'sigh',field:'criticism'}].filter(t=>payload.feedback.totals[t.field]>0):[];
+let thoughts;
+onLanguage(()=>{thoughts=payload.feedback?[{name:L('夸奖','Praise'),mood:'grin',field:'praise'},{name:L('吐槽','Criticism'),mood:'sigh',field:'criticism'}].filter(t=>payload.feedback.totals[t.field]>0):[]});
 let guarded=false;
 Object.assign(labels,{notebook:'PROJECTS',voice:'FEEDBACK'});
-Object.assign(titles,{notebook:'年度项目',voice:'年度反馈'});
+onLanguage(()=>Object.assign(titles,{notebook:L('年度项目','Projects'),voice:L('年度反馈','Feedback')}));
 function installChapters(){
  const after=(anchor,id)=>order.splice(order.indexOf(anchor)+1,0,id);
  if(notebooks.length)after(order.includes('projects')?'projects':'coast','notebook');
@@ -16,13 +17,13 @@ function installChapters(){
  if(thoughts.length)order.splice(order.indexOf(closing),0,'voice')
 }
 let bookIndex=0,voiceIndex=0;
-function firstLine(){return first===null?null:guarded?synopses[first]:memories[first].excerpt}
+function firstLine(){return first===null?null:example(guarded?synopses[first]:memories[first].excerpt)}
 function firstLabel(){
  const row=memories[first];
- return date(row.date)+' · '+row.agent+' · '+(guarded?'回顾':row.summarized?'摘要':row.whole?'原文':'摘录')
+ return date(row.date)+' · '+row.agent+' · '+(guarded?L('回顾','Recap'):row.summarized?L('摘要','Summary'):row.whole?L('原文','Original'):L('摘录','Excerpt'))
 }
 function tabs(items,now,action){
- if(items.length<2)return '';return '<div class="pickers">'+items.map((item,j)=>btn(action+j,esc(item.tab||item.name||item.code),'tab','aria-pressed="'+(j===now)+'"')).join('')+'</div>'
+ if(items.length<2)return '';return '<div class="pickers">'+items.map((item,j)=>btn(action+j,esc(example(item.tab||item.name||item.code)),'tab','aria-pressed="'+(j===now)+'"')).join('')+'</div>'
 }
 function projectScreen(){
  const b=notebooks[bookIndex];
@@ -32,8 +33,8 @@ function projectScreen(){
  '<path d="M8 7H38V41H8ZM14 17L17 20L22 14M14 29L17 32L22 26M28 17H32M28 29H32"/>';
  return `<div class="glass07" aria-live="polite">
      <svg aria-hidden="true" viewBox="0 0 48 48" stroke="currentColor" stroke-width="3" fill="none">${icon}</svg>
-     <h2>${esc(b.title)}<span></span></h2>
-     <p>${esc(b.summary)}</p>
+     <h2>${esc(example(b.title))}<span></span></h2>
+     <p>${esc(example(b.summary))}</p>
     </div>`
 }
 function renderProjects(){
@@ -43,8 +44,8 @@ function renderProjects(){
  film.querySelectorAll('.panel07 .tab').forEach((tab,i)=>tab.setAttribute('aria-pressed',String(i===bookIndex)))
 }
 function notebook(){
- return `<h1 class="year07">这一年，你和 Agent 一起做了哪些项目？</h1>
- <section class="monitor07" aria-label="年度项目回顾">
+ return `<h1 class="year07">${L('这一年，你和 Agent 一起做了哪些项目？','What did you build together?')}</h1>
+ <section class="monitor07" aria-label="${L('年度项目回顾','Project recap')}">
   <div class="foot07"></div>
   <div class="shell07">
    <div class="bezel07">
@@ -70,11 +71,11 @@ function badgeFace(mood){
 }
 function yourVoice(){
  const m=thoughts[voiceIndex],stats=payload.feedback;
- const n='<em>'+fmt(stats.totals[m.field])+' 条</em>';
- const title=m.field==='praise'?'你的 Agent 收到了你的<br>'+n+'夸奖':'你的 '+n+'吐槽，<br>Agent 也稳稳接住了';
+ const n='<em>'+fmt(stats.totals[m.field])+(english?'':' 条')+'</em>';
+ const title=english?(m.field==='praise'?'You sent '+n+'<br>compliments':'You shared '+n+'<br>critiques'):m.field==='praise'?'你的 Agent 收到了你的<br>'+n+'夸奖':'你的 '+n+'吐槽，<br>Agent 也稳稳接住了';
  const sumSet=new Set(stats.summarized?.[m.field]||[]);
- const quotes=guarded?'':stats.samples[m.field].map((text,i)=>sumSet.has(i)?'<li class="is-summary">'+esc(text)+'</li>':'<li>「'+esc(text)+'」</li>').join('');
- return '<div class="feeling"><div class="feelmark">'+(thoughts.length>1?btn('expression',badgeFace(m.mood),'face-hit','aria-label="切换反馈类型"'):'<div class="face-hit">'+badgeFace(m.mood)+'</div>')+'</div>'+
+ const quotes=guarded?'':stats.samples[m.field].map((text,i)=>sumSet.has(i)?'<li class="is-summary">'+esc(example(text))+'</li>':'<li>「'+esc(example(text))+'」</li>').join('');
+ return '<div class="feeling"><div class="feelmark">'+(thoughts.length>1?btn('expression',badgeFace(m.mood),'face-hit','aria-label="'+L('切换反馈类型','Switch feedback')+'"'):'<div class="face-hit">'+badgeFace(m.mood)+'</div>')+'</div>'+
  '<div class="yourwords" aria-live="polite"><h1>'+title+'</h1>'+
  (quotes?'<ul class="feedback-quotes">'+quotes+'</ul>':'')+'</div></div>'+tabs(thoughts,voiceIndex,'sense')
 }

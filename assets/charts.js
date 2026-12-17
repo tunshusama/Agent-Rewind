@@ -263,10 +263,10 @@ function drawRays(ms,state=ringState){
 function calendarCenter(m){
  const n=m<0?f.days:f.months[m];
  const next=(offset,title,icon)=>btn('month'+((m+offset+12)%12),icon,'month-shift','aria-label="'+title+'"');
- return '<div class="radialValue" style="--digits:'+String(n).length+'">'+number(n)+'<b>'+(m<0?'天':'条')+'</b></div><p>'+(m<0?'你和 Agent 说过话':
-  next(-1,'上个月','‹')+(m+1)+' 月的输入'+next(1,'下个月','›'))+'</p>'+
- '<div class="monthActions">'+(m<0?btn('month0','按月看','link nextMonth'):btn('month-1','回全年','link resetMonth'))+
- btn('days','逐日看 ↗','link day-list','aria-haspopup="dialog"')+'</div>'
+ return '<div class="radialValue" style="--digits:'+String(n).length+'">'+number(n)+'<b>'+(m<0?L('天','days'):L('条','prompts'))+'</b></div><p>'+(m<0?L('你和 Agent 说过话','with AI'):
+  next(-1,L('上个月','Previous month'),'‹')+monthLabel(m,false,' ')+L('的输入','')+next(1,L('下个月','Next month'),'›'))+'</p>'+
+ '<div class="monthActions">'+(m<0?btn('month0',L('按月看','Months'),'link nextMonth'):btn('month-1',L('回全年','Year'),'link resetMonth'))+
+ btn('days',L('逐日看 ↗','Days ↗'),'link day-list','aria-haspopup="dialog"')+'</div>'
 }
 function pick(m,day=null){
  const focus=$('#center').contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null;
@@ -285,7 +285,7 @@ function diskLabel(a,i){
  // The two visible edges are also targets when another disk is in front.
  return '<span class="media">'+art('floppy')+'<span class="spine" style="--len:'+typeLength(a.name)+'">'+esc(a.name)+'</span><span class="disk-sticker sticker'+i+'">'+
  '<b class="disk-title" style="--len:'+Math.max(typeLength(a.name),7)+'">'+esc(a.name)+'</b>'+
- '<span class="disk-pattern"></span><span class="disk-foot"><span>NO. '+pad(i+1)+'</span><span>'+fmt(a.count)+' 条</span></span></span></span>'
+ '<span class="disk-pattern"></span><span class="disk-foot"><span>NO. '+pad(i+1)+'</span><span>'+fmt(a.count)+' '+L('条','prompts')+'</span></span></span></span>'
 }
 function selectAgent(i){
  const changed=focusIndex>=0;
@@ -300,35 +300,35 @@ function selectAgent(i){
  $('#agentName').textContent=a.name;
  $('#agentName').style.setProperty('--len',Math.max(6,typeLength(a.name)));
  const rank=rankData(rankingModel).findIndex(v=>v.count===a.count)+1;
- $('#rank').textContent=i===0?(rankingModel?'最常用的模型':words.partners):'按输入次数排名第 '+rank+' 的'+(rankingModel?'模型':'搭档');
- $('#detail').textContent=(!rankingModel&&s.lines.band)||fmt(a.count)+' 条输入 · '+a.days+' 天 · 占'+(rankingModel?'已识别输入':'全年输入')+' '+pct(a.count,rankingModel?identified:f.count);
+ $('#rank').textContent=i===0?(rankingModel?L('最常用的模型','Top model'):words.partners):L('按输入次数排名第 ','Rank # ')+rank+L(' 的','  · ')+(rankingModel?L('模型','Model'):L('搭档','Agent'));
+ $('#detail').textContent=(!rankingModel&&s.lines.band)||fmt(a.count)+L(' 条输入 · ',' prompts · ')+a.days+L(' 天 · 占',' days · ')+(english?pct(a.count,rankingModel?identified:f.count)+(rankingModel?' of known prompts':' of all prompts'):(rankingModel?'已识别输入':'全年输入')+' '+pct(a.count,rankingModel?identified:f.count));
  if(changed&&!reduce.matches){
   for(const node of all('.cast-copy h1,.cast-copy .ui-detail')){
    node.animate([{opacity:.14,transform:'translateY(.15em)'},{opacity:1,transform:'none'}],{duration:320,easing:'ease-out'})
   }
  }
- if(rankingModel)$('#detail').insertAdjacentHTML('beforeend','<small>模型可识别 '+fmt(identified)+' / '+fmt(f.count)+' 条</small>');
+ if(rankingModel)$('#detail').insertAdjacentHTML('beforeend','<small>'+L('模型可识别','Identified')+' '+fmt(identified)+' / '+fmt(f.count)+' '+L('条','prompts')+'</small>');
 }
 function selectProject(i){
  const list=all('.slip');
  focusIndex=i;
  list.forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
  $('#detail').textContent=s.lines.projects||[
-  '只打开过一天的，占 '+Math.round(100*f.newProjects/f.projects)+'%。',
-  '其中 '+f.returned+' 个，你又回去过。',
-  f.favoriteSpan?'第一次和最后一次输入，相隔 '+f.favoriteSpan+' 天。':'你在这里留下了 '+fmt(f.favoriteCount)+' 条输入。'
+  L('只打开过一天的，占 ','Single-day projects: ')+Math.round(100*f.newProjects/f.projects)+L('%。','%.'),
+  L('其中 ','You revisited ')+f.returned+L(' 个，你又回去过。',' projects.'),
+  f.favoriteSpan?L('第一次和最后一次输入，相隔 ','First to last prompt: ')+f.favoriteSpan+L(' 天。',' days.'):L('你在这里留下了 ','You sent ')+fmt(f.favoriteCount)+L(' 条输入。',' prompts.')
  ][i];
 }
 function railData(){
- if(key==='long')return [['这段对话',f.longest],['其余对话',f.count-f.longest]].filter(([,n])=>n);
+ if(key==='long')return [[L('这段对话','This chat'),f.longest],[L('其余对话','Other chats'),f.count-f.longest]].filter(([,n])=>n);
  return Object.entries(f[key].agents).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[f.agents[k].name,v])
 }
 const railColors=['#ff7046','#ffe8b6','#76e4d7','#9baaff','#fa9cbe','#7cdecd'];
 function minDot(v){return Math.min(10,Math.max(2.5,v*.34))}
 function railScene(){
  const data=railData(),n=data.length,long=key==='long',sum=long?f.count:f[key].count;
- const when=long?'最长的一次对话':date(f[key].date);
- const copy=long?'同一段对话里，你发了 '+fmt(f.longest)+' 条消息。':key==='peak'?'你一天最多发过 '+fmt(sum)+' 条消息。':'你给 '+n+' 个搭档发了 '+fmt(sum)+' 条消息。';
+ const when=long?L('最长的一次对话','Longest chat'):date(f[key].date);
+ const copy=long?L('同一段对话里，你发了 ','In one chat, you sent ')+fmt(f.longest)+L(' 条消息。',' prompts.'):key==='peak'?L('你一天最多发过 ','Your daily high was ')+fmt(sum)+L(' 条消息。',' prompts.'):L('你给 ','Across ')+n+L(' 个搭档发了 ',' agents, you sent ')+fmt(sum)+L(' 条消息。',' prompts.');
  const marks=data.slice(0,6).map(([name,v],i)=>{
   const share=v/sum;
   return btn('rail'+i,'<span class="rivet"></span><b style="--label:'+typeLength(name)+'">'+esc(name)+'</b><strong>'+fmt(v)+'</strong>','waypoint r'+i,
@@ -343,7 +343,7 @@ function railScene(){
   return '<g data-do="rail'+i+'" class="wire" style="--color:'+railColors[i%6]+'"><title>'+esc(name)+' · '+v+'</title><path d="'+wave+'" stroke-width="'+thick+'" pathLength="1"/><path d="'+wave+'" stroke-width="'+Math.max(thick,9)+'" stroke="transparent"/><circle class="packet" r="'+minDot(thick)+'"><animateMotion dur="'+(2.2+i*.57)+'s" begin="-'+i*.69+'s" repeatCount="indefinite" path="'+wave+'"/></circle></g>'
  }).join('');
  return '<div class="paths '+(n>6?'lineup':'')+' n'+Math.min(n,6)+'">'+sheet('tracks show',tracks)+
-  '<div class="waypoints show">'+marks+'</div><div class="cross">'+art('star','burststar')+'<h1>'+when+'</h1><p class="late">'+line(copy)+'</p><div class="balance show">'+balance+'</div><p id="detail" class="ui-detail late"></p>'+(n>6?btn('lineup','查看全部 '+n+' 个搭档 →','link all-rails late'):'')+'</div></div>'
+  '<div class="waypoints show">'+marks+'</div><div class="cross">'+art('star','burststar')+'<h1>'+when+'</h1><p class="late">'+line(copy)+'</p><div class="balance show">'+balance+'</div><p id="detail" class="ui-detail late"></p>'+(n>6?btn('lineup',L('查看全部 ','All ')+n+L(' 个搭档 →',' agents →'),'link all-rails late'):'')+'</div></div>'
 }
 function selectRail(i){
  const data=railData(),sum=key==='long'?f.count:f[key].count;
@@ -355,7 +355,7 @@ function selectRail(i){
    el.setAttribute('aria-pressed',focusIndex===j)
   })
  }
- $('#detail').textContent=focusIndex<0?'':data[i][0]+' 占'+(key==='long'?'全年':'当天')+'输入的 '+(100*data[i][1]/sum).toFixed(1)+'%';
+ $('#detail').textContent=focusIndex<0?'':data[i][0]+L(' 占',' · ')+(key==='long'?L('全年','annual '):L('当天','daily '))+L('输入的 ','share: ')+(100*data[i][1]/sum).toFixed(1)+'%';
 }
 // Smooth each nonnegative layer independently, then stack identical boundaries.
 // Zero months remain at zero. Samples never cross, overshoot, or change the totals.
@@ -386,7 +386,7 @@ function soloRiver(allow){
  if(next===s.solo)return;
  s.solo=next;s.from=s.z;s.since=s.last;s.staticDrawn=false;
  const btn=$('[data-do="zoom"]');
- if(btn){btn.setAttribute('aria-pressed',s.solo);btn.textContent=s.solo?'看全部话题':'只看这条'}
+ if(btn){btn.setAttribute('aria-pressed',s.solo);btn.textContent=s.solo?L('看全部话题','All topics'):L('只看这条','Isolate')}
  s.clearGuide();renderTopicScale();
  if(reduce.matches||s.paused||s.read)drawStream(s.last)
 }
@@ -394,11 +394,11 @@ function river(){
  const [name,info]=topics[topic],sum=a=>a.reduce((x,y)=>x+y,0);
  $('#subject').textContent=name;
  const chooser=film.querySelector('.subject-button');
- if(chooser)chooser.setAttribute('aria-label',name+'，查看全部话题');
+ if(chooser)chooser.setAttribute('aria-label',name+L('，查看全部话题',', show all topics'));
  film.style.setProperty('--topic-ink',topicInk(topic));
- const half=(text,v)=>'<span><small>'+text+'</small><b>'+fmt(v)+'</b><em>次</em></span>';
- $('#halves').innerHTML=half('上半年',sum(info.months.slice(0,6)))+
-   '<i aria-hidden="true"></i>'+half('下半年',sum(info.months.slice(6)));
+ const half=(text,v)=>'<span><small>'+text+'</small><b>'+fmt(v)+'</b><em>'+L('次','')+'</em></span>';
+ $('#halves').innerHTML=half(L('上半年','Jan–Jun'),sum(info.months.slice(0,6)))+
+   '<i aria-hidden="true"></i>'+half(L('下半年','Jul–Dec'),sum(info.months.slice(6)));
  const canvas=film.querySelector('.river canvas'),region=canvas.parentNode;
  const prior=streamState;
  // Crossfade the previous arrangement where it is. Reuse its samples and breathe on the same beat.
@@ -446,7 +446,7 @@ function river(){
   const pick=id<0?topic:id;
   if(state.hover!==pick){state.hover=pick;paintStream(state)}
   tip.style.setProperty('--pick',topicInk(pick));
-  tip.textContent=topics[pick][0]+'　'+(m+1)+' 月 · '+fmt(topics[pick][1].months[m])+' 次';
+  tip.textContent=topics[pick][0]+'　'+monthLabel(m,false,' ')+' · '+fmt(topics[pick][1].months[m])+L(' 次',' times');
   tip.hidden=guide.hidden=false;
   const margin=tip.offsetWidth/2+9;
   tip.style.left=Math.max(margin,Math.min(canvas.clientWidth-margin,x))+'px';tip.style.top=y-10+'px';

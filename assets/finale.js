@@ -5,7 +5,7 @@ function flightKeys(){
 }
 
 function auroraAnswer(){
- return '<div class="answer"><p>你单独发了 '+fmt(r.times)+' 次</p><h1 class="aurora-type">'+esc(r.phrase)+'</h1>'+
+ return '<div class="answer"><p>'+L('你单独发了','You sent this')+' '+fmt(r.times)+' '+L('次','times')+'</p><h1 class="aurora-type">'+esc(example(r.phrase))+'</h1>'+
  '<div class="echo-line">'+esc(target)+'</div>'+save()+'</div>'
 }
 function skyCurtain(g,w,h,t,dark){
@@ -74,8 +74,8 @@ function makeAurora(){
  const type=document.createElement('canvas'),tg=type.getContext('2d');
  const beams=document.createElement('canvas'),bg=beams.getContext('2d');
  let cache=-1,origin,letterSize,shadow,land;
- const echoes=edition.echoes?.length?edition.echoes:Object.entries(f.phrases)
-  .filter(([word,n])=>word!==r.phrase&&n>1).slice(0,4).map(([word,n])=>word+' × '+fmt(n));
+ const echoes=edition.echoes?.length?edition.echoes.map(example):Object.entries(f.phrases)
+  .filter(([word,n])=>word!==r.phrase&&n>1).slice(0,4).map(([word,n])=>example(word)+' × '+fmt(n));
  function resize(w,h){
   land=w>h;cache=-1;
   light.width=land?480:260;light.height=land?270:480;
@@ -85,13 +85,13 @@ function makeAurora(){
   origin=.487*h;
   const face='"Songti SC","STSong","SimSun",Baskerville,RewindHan,serif';
   tg.font='400 100px '+face;
-  const len=Math.max(1,tg.measureText(r.phrase||'?').width/100);
+  const len=Math.max(1,tg.measureText(example(r.phrase)||'?').width/100);
   letterSize=Math.min((land?.253:.181)*h,(land?.73:.81)*w/len);
   const d=Math.min(devicePixelRatio||1,2,2200/w);
   type.width=w*d;type.height=Math.ceil(letterSize*1.43*d);
   tg.setTransform(d,0,0,d,0,0);
   tg.font='400 '+letterSize+'px '+face;tg.textAlign='center';
-  const text=r.phrase||'?',m=tg.measureText(text);
+  const text=example(r.phrase)||'?',m=tg.measureText(text);
   tg.fillStyle='#fffdf4';
   tg.shadowBlur=letterSize*.068*d;tg.shadowColor='#fff8d77a';
   tg.fillText(text,w/2,letterSize*1.16-(m.actualBoundingBoxDescent||0),w*.88);
@@ -197,13 +197,13 @@ function makeAurora(){
 
 function awardPage(model){
  const rows=rankData(model),a=rows[0],n=typeLength(a.name),tie=tied(rows);
- const copy= (tie?'并列第一 · ':'')+fmt(a.count)+' 条输入　'+a.days+' 天　'+(model?(a.total?scaled(a.total)+' Tokens':'用量未记录'):fmt(a.rooms)+' 段对话');
- const note=model?'占已识别模型输入的 '+pct(a.count,identified)+'　·　已识别 '+fmt(identified)+' / '+fmt(f.count)+' 条':'你把全年 '+pct(a.count,f.count)+' 的输入交给了它。';
- return scenery+'<section class="prize-title">你的年度'+(model?'模型':' Agent')+'</section>'+
+ const copy= (tie?L('并列第一 · ','Tied · '):'')+fmt(a.count)+L(' 条输入　',' prompts · ')+a.days+L(' 天　',' days · ')+(model?(a.total?scaled(a.total)+' Tokens':L('用量未记录','No usage data')):fmt(a.rooms)+L(' 段对话',' chats'));
+ const note=model?L('占已识别模型输入的 ','Share of known prompts: ')+pct(a.count,identified)+L('　·　已识别 ',' · Identified ')+fmt(identified)+' / '+fmt(f.count)+L(' 条',' prompts'):L('你把全年 ','You sent ')+pct(a.count,f.count)+L(' 的输入交给了它。',' of prompts to this agent.');
+ return scenery+'<section class="prize-title">'+L('你的年度','Your top')+(model?L('模型',' model'):L(' Agent',' agent'))+'</section>'+
   (model?'':'<div class="medallion">'+awardOrbit()+'<div class="coin"><div class="coin-core">'+badgeMark(a)+'</div></div></div>'+
     '<div class="runners">'+rows.slice(1,10).map((v,i)=>'<i style="--order:'+i+';--theta:'+(i*360/Math.min(9,rows.length-1))+'deg">'+badgeMark(v)+'</i>').join('')+'</div>')+
   '<div class="prize-name"><h1 style="--length:'+Math.max(n,5)+'">'+esc(a.name)+'</h1></div>'+
-  '<section class="prize-caption"><p>'+copy+'</p><small>'+note+'</small>'+btn('prize','查看排名 ↗','link')+'</section>'
+  '<section class="prize-caption"><p>'+copy+'</p><small>'+note+'</small>'+btn('prize',L('查看排名 ↗','Rankings ↗'),'link')+'</section>'
 }
 function makeAward(model){
  if(model)return ballRoom();
