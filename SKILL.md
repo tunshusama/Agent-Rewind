@@ -5,6 +5,8 @@ description: 用用户授权的本机 Agent 历史、ChatGPT 导出或通用 JSO
 
 # Agent Rewind · 光轨数字庆典
 
+For an English report, add `--lang en` to the generation command. Use English for any requested editorial summaries, but preserve quotes verbatim. 用户要求英文年报时加 `--lang en`，未指定时默认中文。HTML 内可切换语言。
+
 在本文件所在目录运行随附的 `run.py`（一步生成、自动校验，并支持 LLM 反馈补全与隐私摘要替换）或 `rewind.py`（进阶选项）。只需 Python 3.9+ 标准库（已内置纯 Python Zstandard 解压器 `zst.py`，无需额外安装即可读取 `.jsonl.zst` / `.jsonl.zstd`），Windows 将 `python3` 换为 `py -3`。无需在线接口、外部字体、图床或图像生成。输出必须放在模板目录之外，为每位使用者单独生成。快捷键与常见请求见 [AGENTS.md](AGENTS.md) 和 [使用指南](references/start.md)。
 
 ## 推荐入口：`run.py`

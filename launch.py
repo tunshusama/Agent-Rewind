@@ -26,12 +26,13 @@ def run():
             print('仅含模板和示例，保存在个人主目录下的 Agent Rewind 文件夹。')
             input('回车退出　')
         raise SystemExit(code)
+    lang = "en" if input("报告语言 / Report language [中文 / en] ").strip().lower() in ("en", "english") else "zh"
     text=input('年份，直接回车使用今年　').strip()
     if text and (not text.isascii() or not text.isdigit() or not 2000<=int(text)<=2099):
         raise SystemExit('请输入有效年份')
     year=str(int(text) if text else now.year)
     dest=Path.home()/'Agent Rewind'/('Rewind-'+year+'-'+now.strftime('%m%d-%H%M%S-%f')+'.html')
-    args=[sys.executable,'-B',str(Path(__file__).with_name('rewind.py')),'demo' if reply=='1' else 'build','--year',year,'--out',str(dest),'--open']
+    args=[sys.executable,'-B',str(Path(__file__).with_name('rewind.py')),'demo' if reply=='1' else 'build','--lang',lang,'--year',year,'--out',str(dest),'--open']
     if reply in ('1','3'):args.append('--memories')
     if reply!='1':
         print('　'.join(k+' / '+v for k,v in SOURCES.items() if k!='chatgpt'))

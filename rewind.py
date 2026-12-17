@@ -150,6 +150,8 @@ def load(path):
 def options():
     parser = argparse.ArgumentParser(description="光轨 · 本地 AI 年度报告")
     parser.add_argument("action", choices=["build","scan","render","demo","brief","list"])
+    parser.add_argument("--lang", choices=("zh", "en"), default="zh",
+                        help="Report language / 年报语言 (zh, en)")
     parser.add_argument("--year", type=int, default=dt.date.today().year)
     parser.add_argument("--until", help="本机时区截止时刻，例如 2026-12-14T21:50:00")
     parser.add_argument("--name", default="我")
@@ -242,7 +244,7 @@ def main():
         body = json.dumps(pack(facts), ensure_ascii=False, indent=2)
     else:
         edit = compile_overlay(facts, load(args.story) if args.story else None, args.work, args.theme)
-        body = render(facts, edit, quotes, edition,load(args.words) if args.words else None)
+        body = render(facts, edit, quotes, edition,load(args.words) if args.words else None, lang=args.lang)
     filename = args.out or Path.cwd()/("Rewind-"+str(facts["year"])+"-"+str(time.time_ns())[-10:]+suffix)
     if filename.suffix != suffix:
         raise ValueError("输出文件需以 "+suffix+" 结尾")

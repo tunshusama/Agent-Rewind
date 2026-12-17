@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-engine="rewind-v1" data-edition="celebration">
+<html lang="@@LANG@@" data-engine="rewind-v1" data-edition="celebration">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -13,6 +13,7 @@
   <div id="press" class="ui-press" aria-hidden="true"></div>
   <header>
     <div id="chapter" class="ui-chapter"></div>
+    <button id="language" aria-label="Switch to English" title="English">EN</button>
     <button id="cinema" aria-label="连续播放" title="连续播放 · A" aria-pressed="false"><svg viewBox="0 0 24 24"><path class="play-icon" d="M5 3L21 12L5 21Z"/><path class="pause-icon" d="M5 4H10V20H5ZM14 4H19V20H14Z"/></svg><span>连播</span></button>
     <button id="mode" aria-label="切换印刷色" aria-pressed="true" title="切换印刷色与暗场">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17Z" fill="currentColor"/></svg>
@@ -61,5 +62,23 @@
 <template id="license">@@OFL@@</template>
 <noscript>请用支持 JavaScript 的浏览器查看。</noscript>
 <script id="data" type="application/json">@@DATA@@</script>
-<script>@@JS@@</script>
+<script>
+'use strict';
+function switchLanguage(lang) {
+  location.hash = lang;
+  location.reload();
+}
+if ((/^#(en|zh)$/.test(location.hash) ? location.hash.slice(1) : document.documentElement.lang) === 'en') {
+  document.documentElement.lang = 'en';
+  showEnglishReport();
+} else {
+  document.documentElement.lang = 'zh-CN';
+  document.getElementById('language').onclick = () => switchLanguage('en');
+  showChineseReport();
+}
+@@ENGLISH@@
+function showChineseReport(){
+@@JS@@
+}
+</script>
 </body></html>

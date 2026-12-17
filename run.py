@@ -50,6 +50,8 @@ def options():
     parser = argparse.ArgumentParser(
         description="Agent Rewind · 用本机数据制作并校验一份完整离线年报，支持 Agent 语义补全反馈与严重隐私摘要替换。",
         allow_abbrev=False)
+    parser.add_argument("--lang", choices=("zh", "en"), default="zh",
+                        help="Report language / 年报语言 (zh, en)")
     parser.add_argument("--year", type=int, default=datetime.now().year, help="默认本机当前年份")
     parser.add_argument("--sources", help="只读指定来源，逗号分隔。来源标识见 rewind.py list")
     parser.add_argument("--jsonl", type=Path, nargs="+", help="只读指定的通用 JSONL")
@@ -527,7 +529,7 @@ def run(args):
         if any(len(samples.get(k, [])) < 3 for k in ("praise", "criticism")):
             built = build_candidates(*bundle, limit=150)
             edition["feedbackGroups"] = built["feedbackGroups"]
-    page = dump(out, render(facts, story, quotes, edition))
+    page = dump(out, render(facts, story, quotes, edition, lang=args.lang))
     try:
         report = check(page)
         if not report["ok"] or report["demo"] != args.demo:

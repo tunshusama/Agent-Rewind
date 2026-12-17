@@ -35,6 +35,18 @@ class TemplateTests(unittest.TestCase):
         data = json.loads(page.split('<script id="data" type="application/json">')[1].split('</script>')[0])
         return page, data
 
+    def test_report_language(self):
+        zh, first = self.report('zh.html', 'demo', '--year', '2025')
+        en, second = self.report('en.html', 'demo', '--year', '2025', '--lang', 'en')
+        self.assertIn('<html lang="zh-CN"', zh)
+        self.assertIn('<html lang="en"', en)
+        self.assertEqual(first, second)
+        self.assertIn('id="language"', zh)
+        self.assertIn('function showEnglishReport()', en)
+        result = json.loads(self.command('run.py', '--demo', '--lang', 'en', '--out', str(self.folder/'english.html')))
+        self.assertTrue(result['verified'])
+        self.assertIn('<html lang="en"', Path(result['path']).read_text(encoding='utf-8'))
+
     def test_demo_and_statistics(self):
         _, full = self.report('demo.html', 'demo', '--year', '2026', '--memories')
         page, stats = self.report('stats.html', 'demo', '--year', '2026')

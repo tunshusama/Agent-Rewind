@@ -1,5 +1,7 @@
 # Agent Rewind · Agent 执行指南
 
+For an English report, add `--lang en` to the generation command. Use English for any requested editorial summaries, but preserve quotes verbatim. 用户要求英文年报时加 `--lang en`，未指定时默认中文。HTML 内可切换语言。
+
 当用户对你说「到这个项目里看看，帮我做一个年度总结」或类似请求时，按本文件直接执行。无需向用户追问配置细节，除非确实遇到权限阻断或缺少数据。
 
 ## 第一步：准备好本地仓库

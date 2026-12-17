@@ -172,7 +172,7 @@ def wording(source=None):
     return base
 
 
-def render(facts, edit, memories=None, edition=None, copy=None):
+def render(facts, edit, memories=None, edition=None, copy=None, *, lang="zh"):
     shell = (ASSETS / "index.html").read_text(encoding="utf-8")
     words=wording(copy)
     if edit["refs"].get("phrase") and edit["refs"]["phrase"] in words["guess"]:
@@ -235,7 +235,9 @@ def render(facts, edit, memories=None, edition=None, copy=None):
         for key in ("codex", "agy", "claude", "kimi", "claw", "gemini", "seed", "openai", "cursor", "hermesagent", "deepseek", "lovart", "zai", "ball", "cloud", "grokbot")
     )
     values = {
-        "STYLE": combine("style.css", "scenes.css", "small.css", "motion.css", "memoir.css","atelier.css","wording.css","cinema.css","encore.css","reader.css","desktop.css","bloom.css","digital.css","show.css").replace(
+        "LANG": "en" if lang == "en" else "zh-CN",
+        "ENGLISH": combine("english.js"),
+        "STYLE": combine("english.css", "style.css", "scenes.css", "small.css", "motion.css", "memoir.css","atelier.css","wording.css","cinema.css","encore.css","reader.css","desktop.css","bloom.css","digital.css","show.css").replace(
             "__ANTON__", inline("Anton-Regular.woff2")).replace("__FIBRE__", inline("fibre.webp")).replace("__HAN__",inline("RewindHan.woff2")),
         "JS": combine("press.js", "atelier.js", "charts.js", "memoir.js", "motion.js","wording.js","cinema.js","transitions.js","encore.js","seas.js","voyage.js","lighting.js","club.js","finale.js","reader.js","hours.js","audio.js","flowers.js","festival.js","ui.js", "poster.js"),
         "SCORE": inline("return-light.mp3"),
